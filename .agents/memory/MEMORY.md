@@ -1,0 +1,1 @@
+- [Expo package versions](expo-sdk-package-maturity.md) — When new SDK packages are blocked by the registry age policy, pin compatible mature module versions.
