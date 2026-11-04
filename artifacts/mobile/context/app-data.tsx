@@ -8,45 +8,20 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {
+  appDataStorageKey,
+  emptyAppData,
+  loadUserAppData,
+  reduceAppData,
+  saveUserAppData,
+  type AppData,
+  type KnittingProject,
+  type Pattern,
+  type ProjectStatus,
+  type Yarn,
+} from './app-data-core';
 
-export type ProjectStatus = 'new' | 'in_progress' | 'on_hold' | 'finished';
-
-export interface Pattern {
-  id: string;
-  title: string;
-  designer: string;
-  source: 'pdf' | 'ravelry';
-  pdfUri?: string;
-  pdfName?: string;
-  ravelryUrl?: string;
-  createdAt: number;
-}
-
-export interface Yarn {
-  id: string;
-  brand: string;
-  name: string;
-  colourway: string;
-  weight: string;
-  skeins: number;
-  patternId: string | null;
-  createdAt: number;
-}
-
-export interface KnittingProject {
-  id: string;
-  title: string;
-  patternId: string | null;
-  yarnId: string | null;
-  status: ProjectStatus;
-  createdAt: number;
-}
-
-interface AppData {
-  patterns: Pattern[];
-  yarns: Yarn[];
-  projects: KnittingProject[];
-}
+export type { KnittingProject, Pattern, ProjectStatus, Yarn } from './app-data-core';
 
 interface AddPatternInput extends Omit<Pattern, 'id' | 'createdAt'> {}
 interface AddYarnInput extends Omit<Yarn, 'id' | 'createdAt'> {}
@@ -68,32 +43,10 @@ interface AppDataContextValue extends AppData {
   ) => void;
 }
 
-const emptyData: AppData = { patterns: [], yarns: [], projects: [] };
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 function makeId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function readData(raw: string | null): AppData {
-  if (!raw) return { patterns: [], yarns: [], projects: [] };
-  const parsed: unknown = JSON.parse(raw);
-  if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Saved knitting data could not be read.');
-  }
-  const value = parsed as Partial<AppData>;
-  if (
-    !Array.isArray(value.patterns) ||
-    !Array.isArray(value.yarns) ||
-    !Array.isArray(value.projects)
-  ) {
-    throw new Error('Saved knitting data has an unexpected format.');
-  }
-  return {
-    patterns: value.patterns as Pattern[],
-    yarns: value.yarns as Yarn[],
-    projects: value.projects as KnittingProject[],
-  };
 }
 
 export function AppDataProvider({
@@ -103,10 +56,10 @@ export function AppDataProvider({
   userId: string | null;
   children: ReactNode;
 }) {
-  const [data, setData] = useState<AppData>(emptyData);
+  const [data, setData] = useState<AppData>(emptyAppData);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
-  const key = userId ? `knit-companion:v1:${userId}` : null;
+  const key = userId ? appDataStorageKey(userId) : null;
   const isReady = loadedUserId === userId;
 
   useEffect(() => {
@@ -114,7 +67,7 @@ export function AppDataProvider({
     setStorageError(null);
 
     if (!userId || !key) {
-      setData(emptyData);
+      setData(emptyAppData());
       setLoadedUserId(null);
       return () => {
         cancelled = true;
@@ -122,8 +75,7 @@ export function AppDataProvider({
     }
 
     setLoadedUserId(null);
-    AsyncStorage.getItem(key)
-      .then((raw) => readData(raw))
+    loadUserAppData(AsyncStorage, userId)
       .then((saved) => {
         if (!cancelled) {
           setData(saved);
@@ -132,7 +84,7 @@ export function AppDataProvider({
       })
       .catch(() => {
         if (!cancelled) {
-          setData(emptyData);
+          setData(emptyAppData());
           setStorageError(
             'Your saved library could not be loaded. Changes will not be saved until this is resolved.',
           );
@@ -146,8 +98,8 @@ export function AppDataProvider({
   }, [key, userId]);
 
   useEffect(() => {
-    if (!key || loadedUserId !== userId || storageError) return;
-    AsyncStorage.setItem(key, JSON.stringify(data)).catch(() => {
+    if (!key || !userId || loadedUserId !== userId || storageError) return;
+    saveUserAppData(AsyncStorage, userId, data).catch(() => {
       setStorageError(
         'Your latest changes could not be saved on this device. Please check available storage.',
       );
@@ -155,46 +107,38 @@ export function AppDataProvider({
   }, [data, key, loadedUserId, storageError, userId]);
 
   const addPattern = useCallback((pattern: AddPatternInput) => {
-    setData((current) => ({
-      ...current,
-      patterns: [{ ...pattern, id: makeId(), createdAt: Date.now() }, ...current.patterns],
-    }));
+    setData((current) =>
+      reduceAppData(current, {
+        type: 'pattern/add',
+        pattern: { ...pattern, id: makeId(), createdAt: Date.now() },
+      }),
+    );
   }, []);
 
   const deletePattern = useCallback((id: string) => {
-    setData((current) => ({
-      patterns: current.patterns.filter((pattern) => pattern.id !== id),
-      yarns: current.yarns.map((yarn) =>
-        yarn.patternId === id ? { ...yarn, patternId: null } : yarn,
-      ),
-      projects: current.projects.map((project) =>
-        project.patternId === id ? { ...project, patternId: null } : project,
-      ),
-    }));
+    setData((current) => reduceAppData(current, { type: 'pattern/delete', id }));
   }, []);
 
   const addYarn = useCallback((yarn: AddYarnInput) => {
-    setData((current) => ({
-      ...current,
-      yarns: [{ ...yarn, id: makeId(), createdAt: Date.now() }, ...current.yarns],
-    }));
+    setData((current) =>
+      reduceAppData(current, {
+        type: 'yarn/add',
+        yarn: { ...yarn, id: makeId(), createdAt: Date.now() },
+      }),
+    );
   }, []);
 
   const deleteYarn = useCallback((id: string) => {
-    setData((current) => ({
-      patterns: current.patterns,
-      yarns: current.yarns.filter((yarn) => yarn.id !== id),
-      projects: current.projects.map((project) =>
-        project.yarnId === id ? { ...project, yarnId: null } : project,
-      ),
-    }));
+    setData((current) => reduceAppData(current, { type: 'yarn/delete', id }));
   }, []);
 
   const addProject = useCallback((project: AddProjectInput) => {
-    setData((current) => ({
-      ...current,
-      projects: [{ ...project, id: makeId(), createdAt: Date.now() }, ...current.projects],
-    }));
+    setData((current) =>
+      reduceAppData(current, {
+        type: 'project/add',
+        project: { ...project, id: makeId(), createdAt: Date.now() },
+      }),
+    );
   }, []);
 
   const updateProject = useCallback(
@@ -204,12 +148,7 @@ export function AppDataProvider({
         Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status'>
       >,
     ) => {
-      setData((current) => ({
-        ...current,
-        projects: current.projects.map((project) =>
-          project.id === id ? { ...project, ...changes } : project,
-        ),
-      }));
+      setData((current) => reduceAppData(current, { type: 'project/update', id, changes }));
     },
     [],
   );

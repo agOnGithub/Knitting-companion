@@ -11,6 +11,12 @@ import {
 } from '@/components/knit-ui';
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  canSubmitPasswordReset,
+  requestPasswordReset,
+  submitPasswordReset,
+  verifyPasswordResetCode,
+} from '@/auth/auth-flows';
 
 export default function ForgotPasswordScreen() {
   const colors = useColors();
@@ -27,19 +33,15 @@ export default function ForgotPasswordScreen() {
     setError('');
     setBusy(true);
     try {
-      const created = await signIn.create({ identifier: emailAddress.trim() });
-      if (created.error) {
-        setError(created.error.message);
-        return;
-      }
-      const sent = await signIn.resetPasswordEmailCode.sendCode();
-      if (sent.error) {
-        setError(sent.error.message);
+      const result = await requestPasswordReset(emailAddress, {
+        create: (input) => signIn.create(input),
+        sendCode: () => signIn.resetPasswordEmailCode.sendCode(),
+      });
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
       setStage('code');
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'A reset code could not be sent.');
     } finally {
       setBusy(false);
     }
@@ -49,14 +51,15 @@ export default function ForgotPasswordScreen() {
     setError('');
     setBusy(true);
     try {
-      const result = await signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() });
-      if (result.error) {
-        setError(result.error.message);
+      const result = await verifyPasswordResetCode(
+        code,
+        (input) => signIn.resetPasswordEmailCode.verifyCode(input),
+      );
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
       setStage('password');
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'That code could not be verified.');
     } finally {
       setBusy(false);
     }
@@ -66,22 +69,19 @@ export default function ForgotPasswordScreen() {
     setError('');
     setBusy(true);
     try {
-      const result = await signIn.resetPasswordEmailCode.submitPassword({
-        password: newPassword,
+      const result = await submitPasswordReset(newPassword, {
+        submit: (input) => signIn.resetPasswordEmailCode.submitPassword(input),
+        isComplete: () => signIn.status === 'complete',
+        finalize: () =>
+          signIn.finalize({
+            navigate: ({ decorateUrl }) => {
+              router.replace(decorateUrl('/') as Href);
+            },
+          }),
       });
-      if (result.error) {
-        setError(result.error.message);
-        return;
+      if (!result.ok) {
+        setError(result.error);
       }
-      if (signIn.status === 'complete') {
-        await signIn.finalize({
-          navigate: ({ decorateUrl }) => {
-            router.replace(decorateUrl('/') as Href);
-          },
-        });
-      }
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Your password could not be changed.');
     } finally {
       setBusy(false);
     }
@@ -159,11 +159,7 @@ export default function ForgotPasswordScreen() {
           onPress={stage === 'email' ? sendCode : stage === 'code' ? verifyCode : savePassword}
           loading={busy || fetchStatus === 'fetching'}
           disabled={
-            stage === 'email'
-              ? !emailAddress.trim()
-              : stage === 'code'
-                ? !code.trim()
-                : newPassword.length < 8
+            !canSubmitPasswordReset(stage, emailAddress, code, newPassword)
           }
           testID="reset-submit"
         />

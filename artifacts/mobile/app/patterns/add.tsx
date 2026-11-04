@@ -17,6 +17,7 @@ import {
 import { useAppData } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { patternFormError } from '@/patterns/pattern-validation';
 
 export default function AddPatternScreen() {
   const colors = useColors();
@@ -58,28 +59,10 @@ export default function AddPatternScreen() {
   const save = async () => {
     setError('');
     const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      setError('Add a title for this pattern.');
+    const validationError = patternFormError({ title, source, pdfUri, ravelryUrl });
+    if (validationError) {
+      setError(validationError);
       return;
-    }
-    if (source === 'pdf' && !pdfUri) {
-      setError('Choose a PDF file before saving.');
-      return;
-    }
-    if (source === 'ravelry') {
-      try {
-        const parsed = new URL(ravelryUrl.trim());
-        if (
-          parsed.protocol !== 'https:' ||
-          !(parsed.hostname === 'ravelry.com' || parsed.hostname.endsWith('.ravelry.com'))
-        ) {
-          setError('Enter a secure link from ravelry.com.');
-          return;
-        }
-      } catch {
-        setError('Enter a valid Ravelry pattern URL.');
-        return;
-      }
     }
 
     setBusy(true);

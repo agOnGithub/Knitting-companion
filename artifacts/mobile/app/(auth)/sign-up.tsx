@@ -12,6 +12,12 @@ import {
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Platform } from 'react-native';
+import {
+  beginUsernameSignUp,
+  canSubmitSignUpCode,
+  canSubmitSignUpDetails,
+  verifySignUpEmail,
+} from '@/auth/auth-flows';
 
 export default function SignUpScreen() {
   const colors = useColors();
@@ -27,30 +33,20 @@ export default function SignUpScreen() {
 
   const createAccount = async () => {
     setError('');
-    const normalizedUsername = username.trim();
-    if (!/^[a-zA-Z0-9_]{3,24}$/.test(normalizedUsername)) {
-      setError('Choose a username with 3–24 letters, numbers, or underscores.');
-      return;
-    }
     setBusy(true);
     try {
-      const result = await signUp.password({
-        username: normalizedUsername,
-        emailAddress: emailAddress.trim(),
-        password,
-      });
-      if (result.error) {
-        setError(result.error.message);
-        return;
-      }
-      const verification = await signUp.verifications.sendEmailCode();
-      if (verification.error) {
-        setError(verification.error.message);
+      const result = await beginUsernameSignUp(
+        { username, emailAddress, password },
+        {
+          create: (input) => signUp.password(input),
+          sendVerification: () => signUp.verifications.sendEmailCode(),
+        },
+      );
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
       setStage('verify');
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Your account could not be created.');
     } finally {
       setBusy(false);
     }
@@ -60,22 +56,20 @@ export default function SignUpScreen() {
     setError('');
     setBusy(true);
     try {
-      const result = await signUp.verifications.verifyEmailCode({ code: code.trim() });
-      if (result.error) {
-        setError(result.error.message);
-        return;
+      const result = await verifySignUpEmail({
+        code,
+        verify: (input) => signUp.verifications.verifyEmailCode(input),
+        isComplete: () => signUp.status === 'complete',
+        finalize: () =>
+          signUp.finalize({
+            navigate: ({ decorateUrl }) => {
+              router.replace(decorateUrl('/') as Href);
+            },
+          }),
+      });
+      if (!result.ok) {
+        setError(result.error);
       }
-      if (signUp.status === 'complete') {
-        await signUp.finalize({
-          navigate: ({ decorateUrl }) => {
-            router.replace(decorateUrl('/') as Href);
-          },
-        });
-      } else {
-        setError('Your account needs another step before it can be finished.');
-      }
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'That code could not be verified.');
     } finally {
       setBusy(false);
     }
@@ -154,8 +148,8 @@ export default function SignUpScreen() {
           loading={busy || fetchStatus === 'fetching'}
           disabled={
             stage === 'verify'
-              ? code.trim().length < 4
-              : !username.trim() || !emailAddress.trim() || password.length < 8
+              ? !canSubmitSignUpCode(code)
+              : !canSubmitSignUpDetails(username, emailAddress, password)
           }
           testID="signup-submit"
         />
