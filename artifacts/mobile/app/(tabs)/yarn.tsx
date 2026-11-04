@@ -113,6 +113,16 @@ export default function YarnScreen() {
                     ) : null}
                   </View>
                   <IconButton
+                    icon="edit-2"
+                    label={`Edit ${displayName || yarn.name}`}
+                    onPress={() =>
+                      router.push(
+                        { pathname: '/yarn/add', params: { editId: yarn.id } } as Href,
+                      )
+                    }
+                    testID={`yarn-edit-${yarn.id}`}
+                  />
+                  <IconButton
                     icon="minus"
                     label={`Remove ${displayName || yarn.name}`}
                     destructive

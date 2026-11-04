@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
@@ -7,15 +7,16 @@ import {
   ChoiceChips,
   LoadingPage,
   Notice,
+  Page,
   PageTitle,
   PrimaryButton,
   SecondaryButton,
   TextField,
 } from '@/components/knit-ui';
-import { useAppData } from '@/context/app-data';
+import { useAppData, type Pattern, type Yarn } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { submitYarnForm } from './yarn-form';
+import { submitYarnForm, type AddYarnInput } from './yarn-form';
 
 const yarnWeights = [
   { label: 'Lace', value: 'Lace' },
@@ -27,15 +28,56 @@ const yarnWeights = [
 ];
 
 export default function AddYarnScreen() {
+  const { editId: rawEditId } = useLocalSearchParams<{ editId?: string | string[] }>();
+  const editId = typeof rawEditId === 'string' ? rawEditId : undefined;
+  const { patterns, yarns, addYarn, updateYarn, isReady } = useAppData();
+
+  if (!isReady) return <LoadingPage />;
+
+  const initialYarn = editId ? yarns.find((yarn) => yarn.id === editId) : undefined;
+  if (editId && !initialYarn) {
+    return (
+      <Page>
+        <PageTitle
+          eyebrow="STASH INVENTORY"
+          title="Yarn not found"
+          subtitle="This stash entry is no longer available."
+        />
+        <SecondaryButton title="Return to stash" onPress={() => router.back()} />
+      </Page>
+    );
+  }
+
+  return (
+    <YarnForm
+      key={initialYarn?.id ?? 'new-yarn'}
+      initialYarn={initialYarn}
+      patterns={patterns}
+      onSave={(details) => {
+        if (initialYarn) updateYarn(initialYarn.id, details);
+        else addYarn(details);
+      }}
+    />
+  );
+}
+
+function YarnForm({
+  initialYarn,
+  patterns,
+  onSave,
+}: {
+  initialYarn?: Yarn;
+  patterns: Pattern[];
+  onSave: (details: AddYarnInput) => void;
+}) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { patterns, addYarn, isReady } = useAppData();
-  const [brand, setBrand] = useState('');
-  const [name, setName] = useState('');
-  const [colourway, setColourway] = useState('');
-  const [weight, setWeight] = useState('DK');
-  const [skeinsInput, setSkeinsInput] = useState('1');
-  const [patternId, setPatternId] = useState('none');
+  const [brand, setBrand] = useState(initialYarn?.brand ?? '');
+  const [name, setName] = useState(initialYarn?.name ?? '');
+  const [colourway, setColourway] = useState(initialYarn?.colourway ?? '');
+  const [weight, setWeight] = useState(initialYarn?.weight ?? 'DK');
+  const [skeinsInput, setSkeinsInput] = useState(String(initialYarn?.skeins ?? 1));
+  const [patternId, setPatternId] = useState(initialYarn?.patternId ?? 'none');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -44,7 +86,7 @@ export default function AddYarnScreen() {
     try {
       const result = submitYarnForm(
         { brand, name, colourway, weight, skeinsInput, patternId },
-        addYarn,
+        onSave,
       );
       if (!result.ok) {
         setError(result.error);
@@ -60,7 +102,6 @@ export default function AddYarnScreen() {
     }
   };
 
-  if (!isReady) return <LoadingPage />;
   return (
     <KeyboardAwareScrollViewCompat
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -74,8 +115,12 @@ export default function AddYarnScreen() {
     >
       <PageTitle
         eyebrow="STASH INVENTORY"
-        title="Add yarn"
-        subtitle="Record the details you will want when choosing a project."
+        title={initialYarn ? 'Edit yarn' : 'Add yarn'}
+        subtitle={
+          initialYarn
+            ? 'Update the details saved in your stash.'
+            : 'Record the details you will want when choosing a project.'
+        }
       />
       <View style={{ gap: 15 }}>
         <TextField
@@ -137,11 +182,11 @@ export default function AddYarnScreen() {
         ) : null}
         {error ? <Notice>{error}</Notice> : null}
         <PrimaryButton
-          title="Save yarn"
+          title={initialYarn ? 'Save changes' : 'Save yarn'}
           icon="check"
           onPress={() => void save()}
           loading={busy}
-          disabled={!name.trim() || !skeinsInput.trim()}
+          disabled={busy}
           testID="yarn-save"
         />
         <SecondaryButton title="Cancel" onPress={() => router.back()} testID="yarn-cancel" />

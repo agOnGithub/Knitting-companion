@@ -15,7 +15,7 @@ export type YarnFormResult = { ok: true } | { ok: false; error: string };
 
 export function submitYarnForm(
   values: YarnFormValues,
-  addYarn: (yarn: AddYarnInput) => void,
+  saveYarn: (yarn: AddYarnInput) => void,
 ): YarnFormResult {
   const name = values.name.trim();
   if (!name) {
@@ -31,7 +31,7 @@ export function submitYarnForm(
     return { ok: false, error: 'Enter at least one skein.' };
   }
 
-  addYarn({
+  saveYarn({
     brand: values.brand.trim(),
     name,
     colourway: values.colourway.trim(),

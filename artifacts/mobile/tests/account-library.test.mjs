@@ -127,6 +127,35 @@ test('deleting yarn unlinks it without deleting its project', () => {
   assert.equal(result.projects[0].status, 'in_progress');
 });
 
+test('updating yarn details preserves its identity and linked projects', () => {
+  const original = sampleLibrary();
+  const result = reduceAppData(original, {
+    type: 'yarn/update',
+    id: 'yarn-1',
+    changes: {
+      brand: 'New Wool',
+      name: 'Merino Worsted',
+      colourway: 'River',
+      weight: 'Worsted',
+      skeins: 6,
+      patternId: null,
+    },
+  });
+
+  assert.deepEqual(result.yarns[0], {
+    ...original.yarns[0],
+    brand: 'New Wool',
+    name: 'Merino Worsted',
+    colourway: 'River',
+    weight: 'Worsted',
+    skeins: 6,
+    patternId: null,
+  });
+  assert.equal(result.yarns[0].id, original.yarns[0].id);
+  assert.equal(result.yarns[0].createdAt, original.yarns[0].createdAt);
+  assert.deepEqual(result.projects, original.projects);
+});
+
 test('stored library data rejects malformed persisted content', async () => {
   const storage = createMemoryStorage();
   await storage.setItem(appDataStorageKey('alice'), '{"patterns":[]}');
@@ -434,6 +463,39 @@ test('yarn form rejects blank names and invalid skein counts without saving', ()
   }
 
   assert.equal(saveCalls, 0);
+});
+
+test('invalid yarn edits leave the saved stash entry unchanged', () => {
+  const invalidForms = [
+    { name: ' ', skeinsInput: '3' },
+    { name: 'Merino DK', skeinsInput: '0' },
+  ];
+
+  for (const invalid of invalidForms) {
+    const original = sampleLibrary();
+    let current = original;
+    const savedYarn = original.yarns[0];
+    const result = submitYarnForm(
+      {
+        brand: 'New Wool',
+        name: invalid.name,
+        colourway: 'River',
+        weight: 'Worsted',
+        skeinsInput: invalid.skeinsInput,
+        patternId: 'none',
+      },
+      (changes) => {
+        current = reduceAppData(current, {
+          type: 'yarn/update',
+          id: savedYarn.id,
+          changes,
+        });
+      },
+    );
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(current.yarns[0], savedYarn);
+  }
 });
 
 test('yarn form saves a trimmed name and positive whole skein count', () => {

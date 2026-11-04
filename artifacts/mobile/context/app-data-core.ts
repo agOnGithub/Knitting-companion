@@ -22,6 +22,11 @@ export interface Yarn {
   createdAt: number;
 }
 
+export type YarnDetails = Pick<
+  Yarn,
+  'brand' | 'name' | 'colourway' | 'weight' | 'skeins' | 'patternId'
+>;
+
 export interface KnittingProject {
   id: string;
   title: string;
@@ -46,6 +51,7 @@ export type AppDataAction =
   | { type: 'pattern/add'; pattern: Pattern }
   | { type: 'pattern/delete'; id: string }
   | { type: 'yarn/add'; yarn: Yarn }
+  | { type: 'yarn/update'; id: string; changes: YarnDetails }
   | { type: 'yarn/delete'; id: string }
   | { type: 'project/add'; project: KnittingProject }
   | {
@@ -114,6 +120,13 @@ export function reduceAppData(data: AppData, action: AppDataAction): AppData {
       };
     case 'yarn/add':
       return { ...data, yarns: [action.yarn, ...data.yarns] };
+    case 'yarn/update':
+      return {
+        ...data,
+        yarns: data.yarns.map((yarn) =>
+          yarn.id === action.id ? { ...yarn, ...action.changes } : yarn,
+        ),
+      };
     case 'yarn/delete':
       return {
         patterns: data.patterns,

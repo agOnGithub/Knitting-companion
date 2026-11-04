@@ -19,12 +19,13 @@ import {
   type Pattern,
   type ProjectStatus,
   type Yarn,
+  type YarnDetails,
 } from './app-data-core';
 
-export type { KnittingProject, Pattern, ProjectStatus, Yarn } from './app-data-core';
+export type { KnittingProject, Pattern, ProjectStatus, Yarn, YarnDetails } from './app-data-core';
 
 interface AddPatternInput extends Omit<Pattern, 'id' | 'createdAt'> {}
-interface AddYarnInput extends Omit<Yarn, 'id' | 'createdAt'> {}
+interface AddYarnInput extends YarnDetails {}
 interface AddProjectInput extends Omit<KnittingProject, 'id' | 'createdAt'> {}
 
 interface AppDataContextValue extends AppData {
@@ -33,6 +34,7 @@ interface AppDataContextValue extends AppData {
   addPattern: (pattern: AddPatternInput) => void;
   deletePattern: (id: string) => void;
   addYarn: (yarn: AddYarnInput) => void;
+  updateYarn: (id: string, changes: YarnDetails) => void;
   deleteYarn: (id: string) => void;
   addProject: (project: AddProjectInput) => void;
   updateProject: (
@@ -128,6 +130,10 @@ export function AppDataProvider({
     );
   }, []);
 
+  const updateYarn = useCallback((id: string, changes: YarnDetails) => {
+    setData((current) => reduceAppData(current, { type: 'yarn/update', id, changes }));
+  }, []);
+
   const deleteYarn = useCallback((id: string) => {
     setData((current) => reduceAppData(current, { type: 'yarn/delete', id }));
   }, []);
@@ -161,6 +167,7 @@ export function AppDataProvider({
       addPattern,
       deletePattern,
       addYarn,
+      updateYarn,
       deleteYarn,
       addProject,
       updateProject,
@@ -172,6 +179,7 @@ export function AppDataProvider({
       addPattern,
       deletePattern,
       addYarn,
+      updateYarn,
       deleteYarn,
       addProject,
       updateProject,
