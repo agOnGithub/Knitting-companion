@@ -156,6 +156,34 @@ test('updating yarn details preserves its identity and linked projects', () => {
   assert.deepEqual(result.projects, original.projects);
 });
 
+test('edited yarn details survive saving and reloading the local library', async () => {
+  const storage = createMemoryStorage();
+  const original = sampleLibrary();
+  const changes = {
+    brand: 'New Wool',
+    name: 'Merino Worsted',
+    colourway: 'River',
+    weight: 'Worsted',
+    skeins: 6,
+    patternId: null,
+  };
+  const edited = reduceAppData(original, {
+    type: 'yarn/update',
+    id: 'yarn-1',
+    changes,
+  });
+
+  await saveUserAppData(storage, 'alice', edited);
+  const reloaded = await loadUserAppData(storage, 'alice');
+
+  assert.deepEqual(reloaded.yarns[0], {
+    ...original.yarns[0],
+    ...changes,
+  });
+  assert.equal(reloaded.yarns[0].id, original.yarns[0].id);
+  assert.equal(reloaded.yarns[0].createdAt, original.yarns[0].createdAt);
+});
+
 test('stored library data rejects malformed persisted content', async () => {
   const storage = createMemoryStorage();
   await storage.setItem(appDataStorageKey('alice'), '{"patterns":[]}');
