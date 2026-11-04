@@ -18,6 +18,7 @@ import type { ProjectStatus } from '@/context/app-data';
 import { useAppData } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { submitProjectForm } from './project-form';
 
 const statusOptions = [
   { label: 'New', value: 'new' },
@@ -39,21 +40,18 @@ export default function AddProjectScreen() {
 
   const save = async () => {
     setError('');
-    if (!title.trim()) {
-      setError('Add a title for this project.');
-      return;
-    }
-    if (!patterns.some((pattern) => pattern.id === patternId)) {
-      setError('Choose a pattern from your library.');
-      return;
-    }
-    if (!yarns.some((yarn) => yarn.id === yarnId)) {
-      setError('Choose yarn from your inventory.');
-      return;
-    }
-    setBusy(true);
     try {
-      addProject({ title: title.trim(), patternId, yarnId, status });
+      const result = submitProjectForm(
+        { title, patternId, yarnId, status },
+        patterns,
+        yarns,
+        addProject,
+      );
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setBusy(true);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch {

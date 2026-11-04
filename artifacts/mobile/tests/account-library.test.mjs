@@ -19,6 +19,8 @@ import {
   verifySignUpEmail,
 } from '../auth/auth-flows.ts';
 import { patternFormError } from '../patterns/pattern-validation.ts';
+import { submitProjectForm } from '../app/projects/project-form.ts';
+import { submitYarnForm } from '../app/yarn/yarn-form.ts';
 
 function createMemoryStorage() {
   const values = new Map();
@@ -399,4 +401,116 @@ test('pattern form validation rejects missing details and unsafe or unrelated UR
     }),
     null,
   );
+});
+
+test('yarn form rejects blank names and invalid skein counts without saving', () => {
+  const invalidForms = [
+    { name: '', skeinsInput: '1' },
+    { name: '   ', skeinsInput: '1' },
+    { name: 'Merino DK', skeinsInput: '' },
+    { name: 'Merino DK', skeinsInput: '0' },
+    { name: 'Merino DK', skeinsInput: '-1' },
+    { name: 'Merino DK', skeinsInput: '1.5' },
+    { name: 'Merino DK', skeinsInput: '2x' },
+    { name: 'Merino DK', skeinsInput: '9007199254740992' },
+  ];
+  let saveCalls = 0;
+
+  for (const invalid of invalidForms) {
+    const result = submitYarnForm(
+      {
+        brand: '',
+        name: invalid.name,
+        colourway: '',
+        weight: 'DK',
+        skeinsInput: invalid.skeinsInput,
+        patternId: 'none',
+      },
+      () => {
+        saveCalls += 1;
+      },
+    );
+    assert.equal(result.ok, false);
+  }
+
+  assert.equal(saveCalls, 0);
+});
+
+test('yarn form saves a trimmed name and positive whole skein count', () => {
+  const saved = [];
+  const result = submitYarnForm(
+    {
+      brand: ' North Wool ',
+      name: ' Merino DK ',
+      colourway: ' Moss ',
+      weight: 'DK',
+      skeinsInput: ' 4 ',
+      patternId: 'none',
+    },
+    (yarn) => saved.push(yarn),
+  );
+
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(saved, [
+    {
+      brand: 'North Wool',
+      name: 'Merino DK',
+      colourway: 'Moss',
+      weight: 'DK',
+      skeins: 4,
+      patternId: null,
+    },
+  ]);
+});
+
+test('project form rejects missing or unlinked entries without saving', () => {
+  const patterns = [{ id: 'pattern-1' }];
+  const yarns = [{ id: 'yarn-1' }];
+  const invalidForms = [
+    { title: ' ', patternId: 'pattern-1', yarnId: 'yarn-1' },
+    { title: 'Cardigan', patternId: '', yarnId: 'yarn-1' },
+    { title: 'Cardigan', patternId: 'deleted-pattern', yarnId: 'yarn-1' },
+    { title: 'Cardigan', patternId: 'pattern-1', yarnId: '' },
+    { title: 'Cardigan', patternId: 'pattern-1', yarnId: 'deleted-yarn' },
+  ];
+  let saveCalls = 0;
+
+  for (const invalid of invalidForms) {
+    const result = submitProjectForm(
+      { ...invalid, status: 'new' },
+      patterns,
+      yarns,
+      () => {
+        saveCalls += 1;
+      },
+    );
+    assert.equal(result.ok, false);
+  }
+
+  assert.equal(saveCalls, 0);
+});
+
+test('project form saves a trimmed title with selected library entries', () => {
+  const saved = [];
+  const result = submitProjectForm(
+    {
+      title: ' Green cardigan ',
+      patternId: 'pattern-1',
+      yarnId: 'yarn-1',
+      status: 'in_progress',
+    },
+    [{ id: 'pattern-1' }],
+    [{ id: 'yarn-1' }],
+    (project) => saved.push(project),
+  );
+
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(saved, [
+    {
+      title: 'Green cardigan',
+      patternId: 'pattern-1',
+      yarnId: 'yarn-1',
+      status: 'in_progress',
+    },
+  ]);
 });

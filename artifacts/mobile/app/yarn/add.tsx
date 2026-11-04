@@ -15,6 +15,7 @@ import {
 import { useAppData } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { submitYarnForm } from './yarn-form';
 
 const yarnWeights = [
   { label: 'Lace', value: 'Lace' },
@@ -40,25 +41,16 @@ export default function AddYarnScreen() {
 
   const save = async () => {
     setError('');
-    const skeins = Number.parseInt(skeinsInput, 10);
-    if (!name.trim()) {
-      setError('Add a yarn name or base type.');
-      return;
-    }
-    if (!Number.isInteger(skeins) || skeins < 1) {
-      setError('Enter at least one skein.');
-      return;
-    }
-    setBusy(true);
     try {
-      addYarn({
-        brand: brand.trim(),
-        name: name.trim(),
-        colourway: colourway.trim(),
-        weight,
-        skeins,
-        patternId: patternId === 'none' ? null : patternId,
-      });
+      const result = submitYarnForm(
+        { brand, name, colourway, weight, skeinsInput, patternId },
+        addYarn,
+      );
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setBusy(true);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch {
