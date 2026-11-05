@@ -1,5 +1,11 @@
 export type ProjectStatus = 'new' | 'in_progress' | 'on_hold' | 'finished';
 
+export interface ProjectMilestone {
+  id: string;
+  title: string;
+  date: string;
+}
+
 export interface Pattern {
   id: string;
   title: string;
@@ -33,6 +39,8 @@ export interface KnittingProject {
   patternId: string | null;
   yarnId: string | null;
   status: ProjectStatus;
+  notes: string;
+  milestones: ProjectMilestone[];
   createdAt: number;
 }
 
@@ -57,7 +65,14 @@ export type AppDataAction =
   | {
       type: 'project/update';
       id: string;
-      changes: Partial<Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status'>>;
+      changes: Partial<
+        Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status' | 'notes'>
+      >;
+    }
+  | {
+      type: 'project/milestone/add';
+      projectId: string;
+      milestone: ProjectMilestone;
     };
 
 export function emptyAppData(): AppData {
@@ -82,11 +97,37 @@ export function parseAppData(raw: string | null): AppData {
   ) {
     throw new Error('Saved knitting data has an unexpected format.');
   }
+  const projects = value.projects.map((savedProject) => {
+    if (!savedProject || typeof savedProject !== 'object') {
+      throw new Error('Saved project details have an unexpected format.');
+    }
+    const project = savedProject as Partial<KnittingProject>;
+    const notes = project.notes === undefined ? '' : project.notes;
+    const milestones = project.milestones === undefined ? [] : project.milestones;
+    if (
+      typeof notes !== 'string' ||
+      !Array.isArray(milestones) ||
+      !milestones.every(isProjectMilestone)
+    ) {
+      throw new Error('Saved project details have an unexpected format.');
+    }
+    return { ...project, notes, milestones } as KnittingProject;
+  });
   return {
     patterns: value.patterns as Pattern[],
     yarns: value.yarns as Yarn[],
-    projects: value.projects as KnittingProject[],
+    projects,
   };
+}
+
+function isProjectMilestone(value: unknown): value is ProjectMilestone {
+  if (!value || typeof value !== 'object') return false;
+  const milestone = value as Partial<ProjectMilestone>;
+  return (
+    typeof milestone.id === 'string' &&
+    typeof milestone.title === 'string' &&
+    typeof milestone.date === 'string'
+  );
 }
 
 export async function loadUserAppData(
@@ -142,6 +183,15 @@ export function reduceAppData(data: AppData, action: AppDataAction): AppData {
         ...data,
         projects: data.projects.map((project) =>
           project.id === action.id ? { ...project, ...action.changes } : project,
+        ),
+      };
+    case 'project/milestone/add':
+      return {
+        ...data,
+        projects: data.projects.map((project) =>
+          project.id === action.projectId
+            ? { ...project, milestones: [...project.milestones, action.milestone] }
+            : project,
         ),
       };
   }

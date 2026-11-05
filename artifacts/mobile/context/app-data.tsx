@@ -16,13 +16,21 @@ import {
   saveUserAppData,
   type AppData,
   type KnittingProject,
+  type ProjectMilestone,
   type Pattern,
   type ProjectStatus,
   type Yarn,
   type YarnDetails,
 } from './app-data-core';
 
-export type { KnittingProject, Pattern, ProjectStatus, Yarn, YarnDetails } from './app-data-core';
+export type {
+  KnittingProject,
+  Pattern,
+  ProjectMilestone,
+  ProjectStatus,
+  Yarn,
+  YarnDetails,
+} from './app-data-core';
 
 interface AddPatternInput extends Omit<Pattern, 'id' | 'createdAt'> {}
 interface AddYarnInput extends YarnDetails {}
@@ -40,8 +48,12 @@ interface AppDataContextValue extends AppData {
   updateProject: (
     id: string,
     changes: Partial<
-      Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status'>
+      Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status' | 'notes'>
     >,
+  ) => void;
+  addProjectMilestone: (
+    projectId: string,
+    milestone: Omit<ProjectMilestone, 'id'>,
   ) => void;
 }
 
@@ -151,10 +163,23 @@ export function AppDataProvider({
     (
       id: string,
       changes: Partial<
-        Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status'>
+        Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status' | 'notes'>
       >,
     ) => {
       setData((current) => reduceAppData(current, { type: 'project/update', id, changes }));
+    },
+    [],
+  );
+
+  const addProjectMilestone = useCallback(
+    (projectId: string, milestone: Omit<ProjectMilestone, 'id'>) => {
+      setData((current) =>
+        reduceAppData(current, {
+          type: 'project/milestone/add',
+          projectId,
+          milestone: { ...milestone, id: makeId() },
+        }),
+      );
     },
     [],
   );
@@ -171,6 +196,7 @@ export function AppDataProvider({
       deleteYarn,
       addProject,
       updateProject,
+      addProjectMilestone,
     }),
     [
       data,
@@ -183,6 +209,7 @@ export function AppDataProvider({
       deleteYarn,
       addProject,
       updateProject,
+      addProjectMilestone,
     ],
   );
 

@@ -11,6 +11,7 @@ import {
   Page,
   PageTitle,
   PrimaryButton,
+  SectionHeading,
   SecondaryButton,
   StatusBadge,
   Surface,
@@ -19,7 +20,15 @@ import {
 import type { ProjectStatus } from '@/context/app-data';
 import { useAppData } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
-import { updateProjectForm } from './project-form';
+import { milestoneFormError, updateProjectForm } from './project-form';
+
+function localToday(): string {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 const statusOptions = [
   { label: 'New', value: 'new' },
@@ -32,12 +41,23 @@ export default function ProjectDetailScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { projects, patterns, yarns, updateProject, isReady } = useAppData();
+  const {
+    projects,
+    patterns,
+    yarns,
+    updateProject,
+    addProjectMilestone,
+    isReady,
+  } = useAppData();
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editPatternId, setEditPatternId] = useState('');
   const [editYarnId, setEditYarnId] = useState('');
+  const [editNotes, setEditNotes] = useState('');
   const [editError, setEditError] = useState('');
+  const [milestoneTitle, setMilestoneTitle] = useState('');
+  const [milestoneDate, setMilestoneDate] = useState<string>(localToday);
+  const [milestoneError, setMilestoneError] = useState('');
   if (!isReady) return <LoadingPage />;
   const project = projects.find((item) => item.id === id);
   if (!project) {
@@ -51,11 +71,25 @@ export default function ProjectDetailScreen() {
 
   const pattern = patterns.find((item) => item.id === project.patternId);
   const yarn = yarns.find((item) => item.id === project.yarnId);
+  const milestones = [...project.milestones].sort((left, right) =>
+    left.date.localeCompare(right.date),
+  );
+  const contentContainerStyle = {
+    paddingHorizontal: 22,
+    paddingTop:
+      Platform.OS === 'web' ? Math.max(insets.top + 16, 82) : insets.top + 20,
+    paddingBottom:
+      Platform.OS === 'web'
+        ? Math.max(insets.bottom, 34) + 32
+        : insets.bottom + 32,
+    gap: 20,
+  };
 
   const beginEditing = () => {
     setEditTitle(project.title);
     setEditPatternId(project.patternId ?? '');
     setEditYarnId(project.yarnId ?? '');
+    setEditNotes(project.notes);
     setEditError('');
     setIsEditing(true);
   };
@@ -67,7 +101,12 @@ export default function ProjectDetailScreen() {
 
   const saveEditing = () => {
     const result = updateProjectForm(
-      { title: editTitle, patternId: editPatternId, yarnId: editYarnId },
+      {
+        title: editTitle,
+        patternId: editPatternId,
+        yarnId: editYarnId,
+        notes: editNotes,
+      },
       patterns,
       yarns,
       (changes) => updateProject(project.id, changes),
@@ -80,22 +119,26 @@ export default function ProjectDetailScreen() {
     setIsEditing(false);
   };
 
+  const saveMilestone = () => {
+    const error = milestoneFormError(milestoneTitle, milestoneDate);
+    if (error) {
+      setMilestoneError(error);
+      return;
+    }
+    addProjectMilestone(project.id, {
+      title: milestoneTitle.trim(),
+      date: milestoneDate.trim(),
+    });
+    setMilestoneTitle('');
+    setMilestoneDate(localToday());
+    setMilestoneError('');
+  };
+
   if (isEditing) {
     return (
       <KeyboardAwareScrollViewCompat
         style={{ flex: 1, backgroundColor: colors.background }}
-        contentContainerStyle={{
-          paddingHorizontal: 22,
-          paddingTop:
-            Platform.OS === 'web'
-              ? Math.max(insets.top + 16, 82)
-              : insets.top + 20,
-          paddingBottom:
-            Platform.OS === 'web'
-              ? Math.max(insets.bottom, 34) + 32
-              : insets.bottom + 32,
-          gap: 20,
-        }}
+        contentContainerStyle={contentContainerStyle}
         bottomOffset={34}
         keyboardShouldPersistTaps="handled"
       >
@@ -113,6 +156,15 @@ export default function ProjectDetailScreen() {
             placeholder="e.g. Saturday sweater"
             autoCapitalize="sentences"
             testID="project-edit-title"
+          />
+
+          <TextField
+            label="Project notes"
+            value={editNotes}
+            onChangeText={setEditNotes}
+            placeholder="Add details you want to remember."
+            multiline
+            testID="project-edit-notes"
           />
 
           <View style={{ gap: 9 }}>
@@ -169,7 +221,12 @@ export default function ProjectDetailScreen() {
   }
 
   return (
-    <Page>
+    <KeyboardAwareScrollViewCompat
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={contentContainerStyle}
+      bottomOffset={34}
+      keyboardShouldPersistTaps="handled"
+    >
       <PageTitle
         eyebrow="PROJECT DETAILS"
         title={project.title}
@@ -224,7 +281,75 @@ export default function ProjectDetailScreen() {
           ) : null}
         </View>
       </Surface>
+
+      <Surface style={{ gap: 9 }}>
+        <SectionHeading title="Project notes" />
+        <Text style={{ color: project.notes ? colors.foreground : colors.mutedForeground, fontSize: 14, lineHeight: 21 }}>
+          {project.notes || 'No notes yet. Add a note when you edit this project.'}
+        </Text>
+      </Surface>
+
+      <Surface style={{ gap: 14 }}>
+        <SectionHeading
+          title={`Milestones${milestones.length ? ` · ${milestones.length}` : ''}`}
+        />
+        {milestones.length === 0 ? (
+          <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19 }}>
+            Record dates as your project takes shape.
+          </Text>
+        ) : (
+          <View style={{ gap: 12 }}>
+            {milestones.map((milestone) => (
+              <View
+                key={milestone.id}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}
+              >
+                <View
+                  style={{
+                    width: 11,
+                    height: 11,
+                    borderRadius: 6,
+                    backgroundColor: colors.clay,
+                  }}
+                />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '700' }}>
+                    {milestone.title}
+                  </Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>
+                    {milestone.date}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+        <View style={{ height: 1, backgroundColor: colors.border }} />
+        <TextField
+          label="Milestone"
+          value={milestoneTitle}
+          onChangeText={setMilestoneTitle}
+          placeholder="e.g. Cast on"
+          testID="project-milestone-title"
+        />
+        <TextField
+          label="Date"
+          value={milestoneDate}
+          onChangeText={setMilestoneDate}
+          placeholder="YYYY-MM-DD"
+          autoCapitalize="none"
+          keyboardType="numbers-and-punctuation"
+          testID="project-milestone-date"
+        />
+        {milestoneError ? <Notice>{milestoneError}</Notice> : null}
+        <PrimaryButton
+          title="Add milestone"
+          icon="plus"
+          onPress={saveMilestone}
+          testID="project-milestone-add"
+        />
+      </Surface>
       <SecondaryButton title="Back to projects" icon="arrow-left" onPress={() => router.back()} />
-    </Page>
+    </KeyboardAwareScrollViewCompat>
   );
 }

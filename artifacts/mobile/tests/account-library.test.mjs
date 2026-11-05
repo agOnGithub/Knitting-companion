@@ -19,7 +19,11 @@ import {
   verifySignUpEmail,
 } from '../auth/auth-flows.ts';
 import { patternFormError } from '../patterns/pattern-validation.ts';
-import { submitProjectForm, updateProjectForm } from '../app/projects/project-form.ts';
+import {
+  milestoneFormError,
+  submitProjectForm,
+  updateProjectForm,
+} from '../app/projects/project-form.ts';
 import { submitYarnForm } from '../app/yarn/yarn-form.ts';
 
 function createMemoryStorage() {
@@ -66,6 +70,8 @@ function sampleLibrary() {
         patternId: 'pattern-1',
         yarnId: 'yarn-1',
         status: 'in_progress',
+        notes: '',
+        milestones: [],
         createdAt: 30,
       },
     ],
@@ -188,6 +194,52 @@ test('stored library data rejects malformed persisted content', async () => {
   const storage = createMemoryStorage();
   await storage.setItem(appDataStorageKey('alice'), '{"patterns":[]}');
   await assert.rejects(loadUserAppData(storage, 'alice'), /unexpected format/);
+});
+
+test('projects saved before notes and milestones load with empty defaults', async () => {
+  const storage = createMemoryStorage();
+  const legacyProject = { ...sampleLibrary().projects[0] };
+  delete legacyProject.notes;
+  delete legacyProject.milestones;
+  await storage.setItem(
+    appDataStorageKey('alice'),
+    JSON.stringify({ patterns: [], yarns: [], projects: [legacyProject] }),
+  );
+
+  const loaded = await loadUserAppData(storage, 'alice');
+  assert.deepEqual(loaded.projects[0], {
+    ...legacyProject,
+    notes: '',
+    milestones: [],
+  });
+});
+
+test('project notes and dated milestones persist when the library is saved and reloaded', async () => {
+  const storage = createMemoryStorage();
+  const project = sampleLibrary().projects[0];
+  const withNotes = reduceAppData(
+    { ...emptyAppData(), projects: [project] },
+    {
+      type: 'project/update',
+      id: project.id,
+      changes: { notes: 'Block the sleeves before seaming.' },
+    },
+  );
+  const milestone = {
+    id: 'milestone-1',
+    title: 'Cast on',
+    date: '2026-10-14',
+  };
+  const withMilestone = reduceAppData(withNotes, {
+    type: 'project/milestone/add',
+    projectId: project.id,
+    milestone,
+  });
+  await saveUserAppData(storage, 'alice', withMilestone);
+
+  const reloaded = await loadUserAppData(storage, 'alice');
+  assert.equal(reloaded.projects[0].notes, 'Block the sleeves before seaming.');
+  assert.deepEqual(reloaded.projects[0].milestones, [milestone]);
 });
 
 test('sign-up validation checks usernames, required fields, and verification code length', () => {
@@ -601,6 +653,8 @@ test('project form saves a trimmed title with selected library entries', () => {
       patternId: 'pattern-1',
       yarnId: 'yarn-1',
       status: 'in_progress',
+      notes: '',
+      milestones: [],
     },
   ]);
 });
@@ -636,13 +690,22 @@ test('project edits reject invalid titles and missing library entries without ch
   }
 });
 
-test('project edits save a trimmed title and valid pattern and yarn without changing status', () => {
+test('project edits save notes and library links without losing milestones or status', () => {
   const original = sampleLibrary();
+  original.projects[0].notes = 'Use a longer cable for the sleeves.';
+  original.projects[0].milestones = [
+    { id: 'milestone-1', title: 'Cast on', date: '2026-10-14' },
+  ];
   const nextPattern = { ...original.patterns[0], id: 'pattern-2' };
   const nextYarn = { ...original.yarns[0], id: 'yarn-2' };
   let current = original;
   const result = updateProjectForm(
-    { title: '  Blue cardigan  ', patternId: nextPattern.id, yarnId: nextYarn.id },
+    {
+      title: '  Blue cardigan  ',
+      patternId: nextPattern.id,
+      yarnId: nextYarn.id,
+      notes: '  Use 4 mm needles for the ribbing.  ',
+    },
     [nextPattern],
     [nextYarn],
     (changes) => {
@@ -660,5 +723,13 @@ test('project edits save a trimmed title and valid pattern and yarn without chan
     title: 'Blue cardigan',
     patternId: 'pattern-2',
     yarnId: 'yarn-2',
+    notes: 'Use 4 mm needles for the ribbing.',
   });
+});
+
+test('milestone form requires a title and a real calendar date', () => {
+  assert.equal(milestoneFormError(' ', '2026-10-14'), 'Give this milestone a name.');
+  assert.match(milestoneFormError('Cast on', '2026-02-30'), /valid date/);
+  assert.match(milestoneFormError('Cast on', '14/10/2026'), /YYYY-MM-DD/);
+  assert.equal(milestoneFormError('Cast on', '2026-10-14'), null);
 });
