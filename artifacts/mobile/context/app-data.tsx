@@ -12,8 +12,8 @@ import {
   appDataStorageKey,
   emptyAppData,
   loadUserAppData,
+  persistUserAppData,
   reduceAppData,
-  saveUserAppData,
   type AppData,
   type KnittingProject,
   type ProjectMilestone,
@@ -114,10 +114,8 @@ export function AppDataProvider({
 
   useEffect(() => {
     if (!key || !userId || loadedUserId !== userId || storageError) return;
-    saveUserAppData(AsyncStorage, userId, data).catch(() => {
-      setStorageError(
-        'Your latest changes could not be saved on this device. Please check available storage.',
-      );
+    void persistUserAppData(AsyncStorage, userId, data, (message) => {
+      setStorageError(message);
     });
   }, [data, key, loadedUserId, storageError, userId]);
 

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   appDataStorageKey,
+  APP_DATA_SAVE_ERROR,
   emptyAppData,
   loadUserAppData,
+  persistUserAppData,
   reduceAppData,
   saveUserAppData,
 } from '../context/app-data-core.ts';
@@ -110,6 +112,26 @@ test('patterns, yarn, and project status persist only under the signed-in user k
     ...sample,
     projects: [{ ...sample.projects[0], status: 'on_hold' }],
   });
+});
+
+test('a local write failure is surfaced through the app data storage-error state', async () => {
+  const storage = {
+    async getItem() {
+      return null;
+    },
+    async setItem() {
+      throw new Error('device storage is full');
+    },
+  };
+  let storageError = null;
+  const reportWriteError = (message) => {
+    storageError = message;
+  };
+
+  await persistUserAppData(storage, 'alice', sampleLibrary(), reportWriteError);
+
+  assert.equal(storageError, APP_DATA_SAVE_ERROR);
+  assert.match(storageError, /could not be saved on this device/);
 });
 
 test('deleting a pattern unlinks it without deleting the project or its status', () => {

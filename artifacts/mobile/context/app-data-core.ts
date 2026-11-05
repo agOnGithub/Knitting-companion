@@ -146,6 +146,22 @@ export async function saveUserAppData(
   await storage.setItem(appDataStorageKey(userId), JSON.stringify(data));
 }
 
+export const APP_DATA_SAVE_ERROR =
+  'Your latest changes could not be saved on this device. Please check available storage.';
+
+export async function persistUserAppData(
+  storage: KeyValueStorage,
+  userId: string,
+  data: AppData,
+  reportWriteError: (message: string) => void,
+): Promise<void> {
+  try {
+    await saveUserAppData(storage, userId, data);
+  } catch {
+    reportWriteError(APP_DATA_SAVE_ERROR);
+  }
+}
+
 export function reduceAppData(data: AppData, action: AppDataAction): AppData {
   switch (action.type) {
     case 'pattern/add':
