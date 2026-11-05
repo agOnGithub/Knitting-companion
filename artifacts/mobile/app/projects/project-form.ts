@@ -8,15 +8,22 @@ export interface ProjectFormValues {
 }
 
 export type AddProjectInput = Omit<KnittingProject, 'id' | 'createdAt'>;
+export type ProjectDetailsChanges = Pick<
+  KnittingProject,
+  'title' | 'patternId' | 'yarnId'
+>;
 
 export type ProjectFormResult = { ok: true } | { ok: false; error: string };
 
-export function submitProjectForm(
-  values: ProjectFormValues,
+type ValidProjectDetails =
+  | { ok: true; changes: ProjectDetailsChanges }
+  | { ok: false; error: string };
+
+function validateProjectDetails(
+  values: Pick<ProjectFormValues, 'title' | 'patternId' | 'yarnId'>,
   patterns: Pick<Pattern, 'id'>[],
   yarns: Pick<Yarn, 'id'>[],
-  addProject: (project: AddProjectInput) => void,
-): ProjectFormResult {
+): ValidProjectDetails {
   const title = values.title.trim();
   if (!title) {
     return { ok: false, error: 'Add a title for this project.' };
@@ -28,12 +35,40 @@ export function submitProjectForm(
     return { ok: false, error: 'Choose yarn from your inventory.' };
   }
 
-  addProject({
+  return {
+    ok: true,
+    changes: {
     title,
     patternId: values.patternId,
     yarnId: values.yarnId,
-    status: values.status,
-  });
+    },
+  };
+}
+
+export function submitProjectForm(
+  values: ProjectFormValues,
+  patterns: Pick<Pattern, 'id'>[],
+  yarns: Pick<Yarn, 'id'>[],
+  addProject: (project: AddProjectInput) => void,
+): ProjectFormResult {
+  const details = validateProjectDetails(values, patterns, yarns);
+  if (!details.ok) return details;
+
+  addProject({ ...details.changes, status: values.status });
+
+  return { ok: true };
+}
+
+export function updateProjectForm(
+  values: Pick<ProjectFormValues, 'title' | 'patternId' | 'yarnId'>,
+  patterns: Pick<Pattern, 'id'>[],
+  yarns: Pick<Yarn, 'id'>[],
+  updateProject: (changes: ProjectDetailsChanges) => void,
+): ProjectFormResult {
+  const details = validateProjectDetails(values, patterns, yarns);
+  if (!details.ok) return details;
+
+  updateProject(details.changes);
 
   return { ok: true };
 }

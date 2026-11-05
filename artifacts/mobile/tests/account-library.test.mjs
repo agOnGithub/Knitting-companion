@@ -19,7 +19,7 @@ import {
   verifySignUpEmail,
 } from '../auth/auth-flows.ts';
 import { patternFormError } from '../patterns/pattern-validation.ts';
-import { submitProjectForm } from '../app/projects/project-form.ts';
+import { submitProjectForm, updateProjectForm } from '../app/projects/project-form.ts';
 import { submitYarnForm } from '../app/yarn/yarn-form.ts';
 
 function createMemoryStorage() {
@@ -603,4 +603,62 @@ test('project form saves a trimmed title with selected library entries', () => {
       status: 'in_progress',
     },
   ]);
+});
+
+test('project edits reject invalid titles and missing library entries without changing the saved project', () => {
+  const invalidForms = [
+    { title: ' ', patternId: 'pattern-1', yarnId: 'yarn-1' },
+    { title: 'New cardigan', patternId: '', yarnId: 'yarn-1' },
+    { title: 'New cardigan', patternId: 'deleted-pattern', yarnId: 'yarn-1' },
+    { title: 'New cardigan', patternId: 'pattern-1', yarnId: '' },
+    { title: 'New cardigan', patternId: 'pattern-1', yarnId: 'deleted-yarn' },
+  ];
+
+  for (const invalid of invalidForms) {
+    const original = sampleLibrary();
+    let current = original;
+    const savedProject = original.projects[0];
+    const result = updateProjectForm(
+      invalid,
+      original.patterns,
+      original.yarns,
+      (changes) => {
+        current = reduceAppData(current, {
+          type: 'project/update',
+          id: savedProject.id,
+          changes,
+        });
+      },
+    );
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(current.projects[0], savedProject);
+  }
+});
+
+test('project edits save a trimmed title and valid pattern and yarn without changing status', () => {
+  const original = sampleLibrary();
+  const nextPattern = { ...original.patterns[0], id: 'pattern-2' };
+  const nextYarn = { ...original.yarns[0], id: 'yarn-2' };
+  let current = original;
+  const result = updateProjectForm(
+    { title: '  Blue cardigan  ', patternId: nextPattern.id, yarnId: nextYarn.id },
+    [nextPattern],
+    [nextYarn],
+    (changes) => {
+      current = reduceAppData(current, {
+        type: 'project/update',
+        id: original.projects[0].id,
+        changes,
+      });
+    },
+  );
+
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(current.projects[0], {
+    ...original.projects[0],
+    title: 'Blue cardigan',
+    patternId: 'pattern-2',
+    yarnId: 'yarn-2',
+  });
 });
