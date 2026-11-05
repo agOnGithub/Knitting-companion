@@ -245,6 +245,46 @@ test('stored library data rejects malformed persisted content', async () => {
   await assert.rejects(loadUserAppData(storage, 'alice'), /unexpected format/);
 });
 
+test('stored library data rejects malformed yarn records separately from top-level format errors', async () => {
+  const storage = createMemoryStorage();
+  const validData = sampleLibrary();
+  const missingName = { ...validData.yarns[0] };
+  delete missingName.name;
+  const malformedYarns = [
+    { ...validData.yarns[0], id: '' },
+    { ...validData.yarns[0], name: '' },
+    missingName,
+    { ...validData.yarns[0], skeins: '4' },
+    { ...validData.yarns[0], skeins: 0 },
+    { ...validData.yarns[0], patternId: 42 },
+    { ...validData.yarns[0], createdAt: '20' },
+    null,
+  ];
+
+  for (const yarn of malformedYarns) {
+    await storage.setItem(
+      appDataStorageKey('alice'),
+      JSON.stringify({ ...validData, yarns: [yarn] }),
+    );
+    await assert.rejects(
+      loadUserAppData(storage, 'alice'),
+      /Saved yarn records have an unexpected format/,
+    );
+  }
+});
+
+test('saved yarn accepts blank optional details and an unlinked pattern', async () => {
+  const storage = createMemoryStorage();
+  const yarn = { ...sampleLibrary().yarns[0], brand: '', colourway: '', patternId: null };
+  await storage.setItem(
+    appDataStorageKey('alice'),
+    JSON.stringify({ patterns: [], yarns: [yarn], projects: [] }),
+  );
+
+  const loaded = await loadUserAppData(storage, 'alice');
+  assert.deepEqual(loaded.yarns, [yarn]);
+});
+
 test('projects saved before notes and milestones load with empty defaults', async () => {
   const storage = createMemoryStorage();
   const legacyProject = { ...sampleLibrary().projects[0] };

@@ -98,6 +98,12 @@ export function parseAppData(raw: string | null): AppData {
   ) {
     throw new Error('Saved knitting data has an unexpected format.');
   }
+  const yarns = value.yarns.map((savedYarn) => {
+    if (!isSavedYarn(savedYarn)) {
+      throw new Error('Saved yarn records have an unexpected format.');
+    }
+    return savedYarn;
+  });
   const projects = value.projects.map((savedProject) => {
     if (!savedProject || typeof savedProject !== 'object') {
       throw new Error('Saved project details have an unexpected format.');
@@ -116,9 +122,31 @@ export function parseAppData(raw: string | null): AppData {
   });
   return {
     patterns: value.patterns as Pattern[],
-    yarns: value.yarns as Yarn[],
+    yarns,
     projects,
   };
+}
+
+function isSavedYarn(value: unknown): value is Yarn {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const yarn = value as Partial<Yarn>;
+  return (
+    typeof yarn.id === 'string' &&
+    yarn.id.trim().length > 0 &&
+    typeof yarn.brand === 'string' &&
+    typeof yarn.name === 'string' &&
+    yarn.name.trim().length > 0 &&
+    typeof yarn.colourway === 'string' &&
+    typeof yarn.weight === 'string' &&
+    yarn.weight.trim().length > 0 &&
+    typeof yarn.skeins === 'number' &&
+    Number.isSafeInteger(yarn.skeins) &&
+    yarn.skeins >= 1 &&
+    (yarn.patternId === null ||
+      (typeof yarn.patternId === 'string' && yarn.patternId.trim().length > 0)) &&
+    typeof yarn.createdAt === 'number' &&
+    Number.isFinite(yarn.createdAt)
+  );
 }
 
 function isProjectMilestone(value: unknown): value is ProjectMilestone {
