@@ -39,6 +39,7 @@ export interface KnittingProject {
   patternId: string | null;
   yarnId: string | null;
   status: ProjectStatus;
+  targetFinishDate: string | null;
   notes: string;
   milestones: ProjectMilestone[];
   createdAt: number;
@@ -67,7 +68,10 @@ export type AppDataAction =
       type: 'project/update';
       id: string;
       changes: Partial<
-        Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status' | 'notes'>
+        Pick<
+          KnittingProject,
+          'title' | 'patternId' | 'yarnId' | 'status' | 'notes' | 'targetFinishDate'
+        >
       >;
     }
   | {
@@ -82,6 +86,21 @@ export function emptyAppData(): AppData {
 
 export function appDataStorageKey(userId: string): string {
   return `knit-companion:v1:${userId}`;
+}
+
+export function isValidCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+
+  const parsedDate = new Date(0);
+  parsedDate.setUTCFullYear(year, month - 1, day);
+  parsedDate.setUTCHours(0, 0, 0, 0);
+  return (
+    parsedDate.getUTCFullYear() === year &&
+    parsedDate.getUTCMonth() === month - 1 &&
+    parsedDate.getUTCDate() === day
+  );
 }
 
 export function parseAppData(raw: string | null): AppData {
@@ -111,14 +130,18 @@ export function parseAppData(raw: string | null): AppData {
     const project = savedProject as Partial<KnittingProject>;
     const notes = project.notes === undefined ? '' : project.notes;
     const milestones = project.milestones === undefined ? [] : project.milestones;
+    const targetFinishDate =
+      project.targetFinishDate === undefined ? null : project.targetFinishDate;
     if (
       typeof notes !== 'string' ||
       !Array.isArray(milestones) ||
-      !milestones.every(isProjectMilestone)
+      !milestones.every(isProjectMilestone) ||
+      (targetFinishDate !== null &&
+        (typeof targetFinishDate !== 'string' || !isValidCalendarDate(targetFinishDate)))
     ) {
       throw new Error('Saved project details have an unexpected format.');
     }
-    return { ...project, notes, milestones } as KnittingProject;
+    return { ...project, notes, milestones, targetFinishDate } as KnittingProject;
   });
   return {
     patterns: value.patterns as Pattern[],

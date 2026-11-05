@@ -1,4 +1,5 @@
 import type { KnittingProject, Pattern, ProjectStatus, Yarn } from '@/context/app-data';
+import { isValidCalendarDate } from '../../context/app-data-core.ts';
 
 export interface ProjectFormValues {
   title: string;
@@ -6,11 +7,12 @@ export interface ProjectFormValues {
   yarnId: string;
   status: ProjectStatus;
   notes?: string;
+  targetFinishDate?: string;
 }
 
 export type AddProjectInput = Omit<KnittingProject, 'id' | 'createdAt'>;
 export type ProjectDetailsChanges = Pick<KnittingProject, 'title' | 'patternId' | 'yarnId'> &
-  Partial<Pick<KnittingProject, 'notes'>>;
+  Partial<Pick<KnittingProject, 'notes' | 'targetFinishDate'>>;
 
 export type ProjectFormResult = { ok: true } | { ok: false; error: string };
 
@@ -19,7 +21,10 @@ type ValidProjectDetails =
   | { ok: false; error: string };
 
 function validateProjectDetails(
-  values: Pick<ProjectFormValues, 'title' | 'patternId' | 'yarnId' | 'notes'>,
+  values: Pick<
+    ProjectFormValues,
+    'title' | 'patternId' | 'yarnId' | 'notes' | 'targetFinishDate'
+  >,
   patterns: Pick<Pattern, 'id'>[],
   yarns: Pick<Yarn, 'id'>[],
 ): ValidProjectDetails {
@@ -33,6 +38,13 @@ function validateProjectDetails(
   if (!yarns.some((yarn) => yarn.id === values.yarnId)) {
     return { ok: false, error: 'Choose yarn from your inventory.' };
   }
+  const targetFinishDate = values.targetFinishDate?.trim();
+  if (targetFinishDate && !isValidCalendarDate(targetFinishDate)) {
+    return {
+      ok: false,
+      error: 'Use a valid target finish date in YYYY-MM-DD format.',
+    };
+  }
 
   const changes: ProjectDetailsChanges = {
     title,
@@ -40,6 +52,9 @@ function validateProjectDetails(
     yarnId: values.yarnId,
   };
   if (values.notes !== undefined) changes.notes = values.notes.trim();
+  if (values.targetFinishDate !== undefined) {
+    changes.targetFinishDate = targetFinishDate || null;
+  }
 
   return {
     ok: true,
@@ -61,6 +76,7 @@ export function submitProjectForm(
     status: values.status,
     notes: details.changes.notes ?? '',
     milestones: [],
+    targetFinishDate: details.changes.targetFinishDate ?? null,
   });
 
   return { ok: true };
@@ -68,7 +84,7 @@ export function submitProjectForm(
 
 export function updateProjectForm(
   values: Pick<ProjectFormValues, 'title' | 'patternId' | 'yarnId'> &
-    Partial<Pick<ProjectFormValues, 'notes'>>,
+    Partial<Pick<ProjectFormValues, 'notes' | 'targetFinishDate'>>,
   patterns: Pick<Pattern, 'id'>[],
   yarns: Pick<Yarn, 'id'>[],
   updateProject: (changes: ProjectDetailsChanges) => void,
@@ -84,22 +100,14 @@ export function updateProjectForm(
 export function milestoneFormError(title: string, date: string): string | null {
   if (!title.trim()) return 'Give this milestone a name.';
   const normalizedDate = date.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalizedDate)) {
-    return 'Use a valid date in YYYY-MM-DD format.';
-  }
-  const [year, month, day] = normalizedDate.split('-').map(Number);
-  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) {
-    return 'Use a valid date in YYYY-MM-DD format.';
-  }
-  const parsedDate = new Date(0);
-  parsedDate.setUTCFullYear(year, month - 1, day);
-  parsedDate.setUTCHours(0, 0, 0, 0);
-  if (
-    parsedDate.getUTCFullYear() !== year ||
-    parsedDate.getUTCMonth() !== month - 1 ||
-    parsedDate.getUTCDate() !== day
-  ) {
-    return 'Use a valid date in YYYY-MM-DD format.';
-  }
+  if (!isValidCalendarDate(normalizedDate)) return 'Use a valid date in YYYY-MM-DD format.';
   return null;
+}
+
+const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function formatProjectDate(date: string): string {
+  if (!isValidCalendarDate(date)) return date;
+  const [year, month, day] = date.split('-');
+  return `${Number(day)} ${monthNames[Number(month) - 1]} ${year}`;
 }

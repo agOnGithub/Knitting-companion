@@ -16,6 +16,7 @@ import type { ProjectStatus } from '@/context/app-data';
 import { useAppData } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
 import { useState } from 'react';
+import { formatProjectDate } from '../projects/project-form';
 
 const filters = [
   { label: 'All', value: 'all' },
@@ -106,6 +107,11 @@ export default function ProjectsScreen() {
                     <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
                       Yarn · {yarn ? `${yarn.brand ? `${yarn.brand} · ` : ''}${yarn.name}` : 'No yarn linked'}
                     </Text>
+                    {project.targetFinishDate ? (
+                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>
+                        Target finish · {formatProjectDate(project.targetFinishDate)}
+                      </Text>
+                    ) : null}
                   </View>
                 </Surface>
               </Pressable>

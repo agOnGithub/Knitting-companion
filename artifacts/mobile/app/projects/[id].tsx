@@ -20,7 +20,11 @@ import {
 import type { ProjectStatus } from '@/context/app-data';
 import { useAppData } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
-import { milestoneFormError, updateProjectForm } from './project-form';
+import {
+  formatProjectDate,
+  milestoneFormError,
+  updateProjectForm,
+} from './project-form';
 
 function localToday(): string {
   const today = new Date();
@@ -55,6 +59,7 @@ export default function ProjectDetailScreen() {
   const [editPatternId, setEditPatternId] = useState('');
   const [editYarnId, setEditYarnId] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editTargetFinishDate, setEditTargetFinishDate] = useState('');
   const [editError, setEditError] = useState('');
   const [milestoneTitle, setMilestoneTitle] = useState('');
   const [milestoneDate, setMilestoneDate] = useState<string>(localToday);
@@ -91,6 +96,7 @@ export default function ProjectDetailScreen() {
     setEditPatternId(project.patternId ?? '');
     setEditYarnId(project.yarnId ?? '');
     setEditNotes(project.notes);
+    setEditTargetFinishDate(project.targetFinishDate ?? '');
     setEditError('');
     setIsEditing(true);
   };
@@ -107,6 +113,7 @@ export default function ProjectDetailScreen() {
         patternId: editPatternId,
         yarnId: editYarnId,
         notes: editNotes,
+        targetFinishDate: editTargetFinishDate,
       },
       patterns,
       yarns,
@@ -164,7 +171,7 @@ export default function ProjectDetailScreen() {
         <PageTitle
           eyebrow="PROJECT DETAILS"
           title="Edit project"
-          subtitle="Change its title, pattern, or yarn."
+          subtitle="Update the details or set a target finish date."
         />
 
         <View style={{ gap: 16 }}>
@@ -184,6 +191,22 @@ export default function ProjectDetailScreen() {
             placeholder="Add details you want to remember."
             multiline
             testID="project-edit-notes"
+          />
+
+          <TextField
+            label="Target finish date (optional)"
+            value={editTargetFinishDate}
+            onChangeText={setEditTargetFinishDate}
+            placeholder="YYYY-MM-DD"
+            autoCapitalize="none"
+            keyboardType="numbers-and-punctuation"
+            testID="project-edit-target-date"
+          />
+          <SecondaryButton
+            title="Clear target date"
+            icon="x"
+            onPress={() => setEditTargetFinishDate('')}
+            testID="project-edit-clear-target-date"
           />
 
           <View style={{ gap: 9 }}>
@@ -272,6 +295,22 @@ export default function ProjectDetailScreen() {
           onChange={(value) => updateProject(project.id, { status: value as ProjectStatus })}
           testID="project-detail-status"
         />
+      </Surface>
+      <Surface style={{ gap: 5 }}>
+        <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>
+          TARGET FINISH
+        </Text>
+        <Text
+          style={{
+            color: project.targetFinishDate ? colors.primary : colors.mutedForeground,
+            fontSize: 15,
+            fontWeight: '600',
+          }}
+        >
+          {project.targetFinishDate
+            ? formatProjectDate(project.targetFinishDate)
+            : 'No target date set'}
+        </Text>
       </Surface>
       <Surface style={{ gap: 14 }}>
         <View style={{ gap: 5 }}>

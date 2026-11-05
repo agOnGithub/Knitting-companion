@@ -49,7 +49,10 @@ interface AppDataContextValue extends AppData {
   updateProject: (
     id: string,
     changes: Partial<
-      Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status' | 'notes'>
+      Pick<
+        KnittingProject,
+        'title' | 'patternId' | 'yarnId' | 'status' | 'notes' | 'targetFinishDate'
+      >
     >,
   ) => void;
   addProjectMilestone: (
@@ -166,7 +169,10 @@ export function AppDataProvider({
     (
       id: string,
       changes: Partial<
-        Pick<KnittingProject, 'title' | 'patternId' | 'yarnId' | 'status' | 'notes'>
+        Pick<
+          KnittingProject,
+          'title' | 'patternId' | 'yarnId' | 'status' | 'notes' | 'targetFinishDate'
+        >
       >,
     ) => {
       setData((current) => reduceAppData(current, { type: 'project/update', id, changes }));

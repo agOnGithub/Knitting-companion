@@ -35,6 +35,7 @@ export default function AddProjectScreen() {
   const [patternId, setPatternId] = useState('');
   const [yarnId, setYarnId] = useState('');
   const [status, setStatus] = useState<ProjectStatus>('new');
+  const [targetFinishDate, setTargetFinishDate] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -42,7 +43,7 @@ export default function AddProjectScreen() {
     setError('');
     try {
       const result = submitProjectForm(
-        { title, patternId, yarnId, status },
+        { title, patternId, yarnId, status, targetFinishDate },
         patterns,
         yarns,
         addProject,
@@ -140,6 +141,15 @@ export default function AddProjectScreen() {
               testID="project-yarn"
             />
           </View>
+          <TextField
+            label="Target finish date (optional)"
+            value={targetFinishDate}
+            onChangeText={setTargetFinishDate}
+            placeholder="YYYY-MM-DD"
+            autoCapitalize="none"
+            keyboardType="numbers-and-punctuation"
+            testID="project-target-finish-date"
+          />
           <View style={{ gap: 9 }}>
             <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '600' }}>
               Project status
