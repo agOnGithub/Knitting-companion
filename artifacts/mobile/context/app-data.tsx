@@ -45,6 +45,7 @@ interface AppDataContextValue extends AppData {
   updateYarn: (id: string, changes: YarnDetails) => void;
   deleteYarn: (id: string) => void;
   addProject: (project: AddProjectInput) => void;
+  deleteProject: (id: string) => void;
   updateProject: (
     id: string,
     changes: Partial<
@@ -159,6 +160,10 @@ export function AppDataProvider({
     );
   }, []);
 
+  const deleteProject = useCallback((id: string) => {
+    setData((current) => reduceAppData(current, { type: 'project/delete', id }));
+  }, []);
+
   const updateProject = useCallback(
     (
       id: string,
@@ -195,6 +200,7 @@ export function AppDataProvider({
       updateYarn,
       deleteYarn,
       addProject,
+      deleteProject,
       updateProject,
       addProjectMilestone,
     }),
@@ -208,6 +214,7 @@ export function AppDataProvider({
       updateYarn,
       deleteYarn,
       addProject,
+      deleteProject,
       updateProject,
       addProjectMilestone,
     ],

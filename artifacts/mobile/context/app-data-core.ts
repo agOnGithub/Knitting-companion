@@ -62,6 +62,7 @@ export type AppDataAction =
   | { type: 'yarn/update'; id: string; changes: YarnDetails }
   | { type: 'yarn/delete'; id: string }
   | { type: 'project/add'; project: KnittingProject }
+  | { type: 'project/delete'; id: string }
   | {
       type: 'project/update';
       id: string;
@@ -178,6 +179,11 @@ export function reduceAppData(data: AppData, action: AppDataAction): AppData {
       };
     case 'project/add':
       return { ...data, projects: [action.project, ...data.projects] };
+    case 'project/delete':
+      return {
+        ...data,
+        projects: data.projects.filter((project) => project.id !== action.id),
+      };
     case 'project/update':
       return {
         ...data,

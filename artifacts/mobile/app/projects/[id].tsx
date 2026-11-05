@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { Platform, Text, View } from 'react-native';
+import { Alert, Platform, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import {
@@ -47,6 +47,7 @@ export default function ProjectDetailScreen() {
     yarns,
     updateProject,
     addProjectMilestone,
+    deleteProject,
     isReady,
   } = useAppData();
   const [isEditing, setIsEditing] = useState(false);
@@ -132,6 +133,24 @@ export default function ProjectDetailScreen() {
     setMilestoneTitle('');
     setMilestoneDate(localToday());
     setMilestoneError('');
+  };
+
+  const confirmDelete = () => {
+    Alert.alert(
+      'Delete this project?',
+      'The project will be removed. Its pattern and yarn will stay in your libraries.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete project',
+          style: 'destructive',
+          onPress: () => {
+            deleteProject(project.id);
+            router.replace('/projects' as Href);
+          },
+        },
+      ],
+    );
   };
 
   if (isEditing) {
@@ -349,6 +368,13 @@ export default function ProjectDetailScreen() {
           testID="project-milestone-add"
         />
       </Surface>
+      <SecondaryButton
+        title="Delete project"
+        icon="trash-2"
+        destructive
+        onPress={confirmDelete}
+        testID="project-delete"
+      />
       <SecondaryButton title="Back to projects" icon="arrow-left" onPress={() => router.back()} />
     </KeyboardAwareScrollViewCompat>
   );

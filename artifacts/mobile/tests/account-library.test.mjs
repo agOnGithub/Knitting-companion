@@ -133,6 +133,33 @@ test('deleting yarn unlinks it without deleting its project', () => {
   assert.equal(result.projects[0].status, 'in_progress');
 });
 
+test('deleting a project leaves its pattern and yarn in their libraries', () => {
+  const original = sampleLibrary();
+  const result = reduceAppData(original, {
+    type: 'project/delete',
+    id: 'project-1',
+  });
+
+  assert.deepEqual(result.projects, []);
+  assert.deepEqual(result.patterns, original.patterns);
+  assert.deepEqual(result.yarns, original.yarns);
+});
+
+test('project deletion persists without removing the linked pattern or yarn', async () => {
+  const storage = createMemoryStorage();
+  const original = sampleLibrary();
+  const afterDelete = reduceAppData(original, {
+    type: 'project/delete',
+    id: 'project-1',
+  });
+  await saveUserAppData(storage, 'alice', afterDelete);
+
+  const reloaded = await loadUserAppData(storage, 'alice');
+  assert.deepEqual(reloaded.projects, []);
+  assert.deepEqual(reloaded.patterns, original.patterns);
+  assert.deepEqual(reloaded.yarns, original.yarns);
+});
+
 test('updating yarn details preserves its identity and linked projects', () => {
   const original = sampleLibrary();
   const result = reduceAppData(original, {

@@ -157,11 +157,13 @@ export function SecondaryButton({
   onPress,
   icon,
   testID,
+  destructive = false,
 }: {
   title: string;
   onPress: () => void;
   icon?: FeatherName;
   testID?: string;
+  destructive?: boolean;
 }) {
   const colors = useColors();
   return (
@@ -173,14 +175,25 @@ export function SecondaryButton({
         styles.secondaryButton,
         {
           backgroundColor: colors.secondary,
-          borderColor: colors.border,
+          borderColor: destructive ? colors.destructive : colors.border,
           borderRadius: colors.radius + 10,
           opacity: pressed ? 0.78 : 1,
         },
       ]}
     >
-      {icon ? <Feather name={icon} size={17} color={colors.foreground} /> : null}
-      <Text style={[styles.secondaryButtonText, { color: colors.foreground }]}>
+      {icon ? (
+        <Feather
+          name={icon}
+          size={17}
+          color={destructive ? colors.destructive : colors.foreground}
+        />
+      ) : null}
+      <Text
+        style={[
+          styles.secondaryButtonText,
+          { color: destructive ? colors.destructive : colors.foreground },
+        ]}
+      >
         {title}
       </Text>
     </Pressable>
