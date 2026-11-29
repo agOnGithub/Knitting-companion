@@ -1,22 +1,33 @@
-import { Alert, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import {
+  ChoiceChips,
   EmptyState,
   IconButton,
   LoadingPage,
   Page,
   PageTitle,
   PrimaryButton,
+  SecondaryButton,
   SectionHeading,
   Surface,
 } from '@/components/knit-ui';
 import { useAppData } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
+import { filterYarns, YARN_WEIGHT_FILTERS } from '@/utils/yarn-filter';
 
 export default function YarnScreen() {
   const colors = useColors();
   const { yarns, patterns, isReady, storageError, deleteYarn } = useAppData();
+  const [search, setSearch] = useState('');
+  const [weight, setWeight] = useState('all');
   if (!isReady) return <LoadingPage />;
+
+  const totalSkeins = yarns.reduce((sum, yarn) => sum + yarn.skeins, 0);
+  const filteredYarns = filterYarns(yarns, search, weight);
+  const hasActiveFilters = search.trim().length > 0 || weight !== 'all';
 
   const confirmDelete = (id: string, yarnName: string) => {
     Alert.alert(
@@ -51,10 +62,10 @@ export default function YarnScreen() {
       <Surface style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View>
           <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '600' }}>
-            IN YOUR STASH
+            TOTAL SKEINS IN STASH
           </Text>
           <Text style={{ color: colors.foreground, fontSize: 27, fontWeight: '700', marginTop: 4 }}>
-            {yarns.reduce((sum, yarn) => sum + yarn.skeins, 0)}
+            {totalSkeins}
           </Text>
         </View>
         <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
@@ -62,7 +73,66 @@ export default function YarnScreen() {
         </View>
       </Surface>
 
-      <SectionHeading title={`Your yarn${yarns.length ? ` · ${yarns.length}` : ''}`} />
+      {yarns.length > 0 ? (
+        <View style={{ gap: 12 }}>
+          <View
+            style={{
+              minHeight: 50,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: colors.radius + 8,
+              backgroundColor: colors.card,
+              paddingHorizontal: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <Feather name="search" size={17} color={colors.mutedForeground} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search name, brand, colourway"
+              placeholderTextColor={colors.mutedForeground}
+              autoCapitalize="none"
+              returnKeyType="search"
+              accessibilityLabel="Search yarn by name, brand, or colourway"
+              style={{ flex: 1, paddingVertical: 12, color: colors.foreground, fontSize: 14 }}
+              testID="yarn-search"
+            />
+            {search.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear yarn search"
+                onPress={() => setSearch('')}
+                hitSlop={8}
+                testID="yarn-search-clear"
+              >
+                <Feather name="x-circle" size={18} color={colors.mutedForeground} />
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '600' }}>
+              FILTER BY WEIGHT
+            </Text>
+            <ChoiceChips
+              options={YARN_WEIGHT_FILTERS.map((option) => ({ ...option }))}
+              value={weight}
+              onChange={setWeight}
+              testID="yarn-weight-filter"
+            />
+          </View>
+        </View>
+      ) : null}
+
+      <SectionHeading
+        title={
+          hasActiveFilters
+            ? `${filteredYarns.length} of ${yarns.length} ${yarns.length === 1 ? 'yarn' : 'yarns'}`
+            : `Your yarn${yarns.length ? ` · ${yarns.length}` : ''}`
+        }
+      />
       {yarns.length === 0 ? (
         <Surface>
           <EmptyState
@@ -77,9 +147,25 @@ export default function YarnScreen() {
             testID="yarn-empty-add"
           />
         </Surface>
+      ) : filteredYarns.length === 0 ? (
+        <Surface>
+          <EmptyState
+            icon="search"
+            title="No matching yarn"
+            description="Try another name, brand, or colourway, or change the weight filter."
+          />
+          <SecondaryButton
+            title="Clear search and filters"
+            onPress={() => {
+              setSearch('');
+              setWeight('all');
+            }}
+            testID="yarn-filters-clear"
+          />
+        </Surface>
       ) : (
         <View style={{ gap: 11 }}>
-          {yarns.map((yarn, index) => {
+          {filteredYarns.map((yarn, index) => {
             const linkedPattern = patterns.find((pattern) => pattern.id === yarn.patternId);
             const displayName = [yarn.brand, yarn.name].filter(Boolean).join(' · ');
             return (

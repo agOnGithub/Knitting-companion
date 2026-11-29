@@ -27,6 +27,7 @@ import {
   updateProjectForm,
 } from '../app/projects/project-form.ts';
 import { submitYarnForm } from '../app/yarn/yarn-form.ts';
+import { filterYarns } from '../utils/yarn-filter.ts';
 
 function createMemoryStorage() {
   const values = new Map();
@@ -692,6 +693,28 @@ test('yarn form saves a trimmed name and positive whole skein count', () => {
       patternId: null,
     },
   ]);
+});
+
+test('yarn stash search matches name, brand, and colourway without case sensitivity', () => {
+  const yarns = [
+    { id: '1', name: 'Merino DK', brand: 'North Wool', colourway: 'Moss Garden', weight: 'DK' },
+    { id: '2', name: 'Sock Set', brand: 'River Mill', colourway: 'Bluebell', weight: 'Fingering' },
+  ];
+
+  assert.deepEqual(filterYarns(yarns, 'MERINO', 'all').map((yarn) => yarn.id), ['1']);
+  assert.deepEqual(filterYarns(yarns, 'river', 'all').map((yarn) => yarn.id), ['2']);
+  assert.deepEqual(filterYarns(yarns, 'BLUEBELL', 'all').map((yarn) => yarn.id), ['2']);
+});
+
+test('yarn stash search combines with the selected weight filter', () => {
+  const yarns = [
+    { id: '1', name: 'Merino DK', brand: 'North Wool', colourway: 'Moss Garden', weight: 'DK' },
+    { id: '2', name: 'Merino Sport', brand: 'River Mill', colourway: 'Moss Garden', weight: 'Fingering' },
+  ];
+
+  assert.deepEqual(filterYarns(yarns, 'moss', 'DK').map((yarn) => yarn.id), ['1']);
+  assert.deepEqual(filterYarns(yarns, '', 'Fingering').map((yarn) => yarn.id), ['2']);
+  assert.deepEqual(filterYarns(yarns, 'missing', 'DK'), []);
 });
 
 test('project form rejects missing or unlinked entries without saving', () => {
