@@ -10,6 +10,10 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: knitting-library
+    description: Authenticated knitting library synchronization.
+  - name: pdf-storage
+    description: Private pattern PDF storage.
 paths:
   /healthz:
     get:
@@ -24,6 +28,179 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /library:
+    get:
+      operationId: getKnittingLibrary
+      tags: [knitting-library]
+      summary: Get the signed-in user's knitting library
+      responses:
+        "200":
+          description: Current library and synchronization revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnittingLibrarySyncResponse"
+        "401":
+          description: Sign-in is required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    put:
+      operationId: syncKnittingLibrary
+      tags: [knitting-library]
+      summary: Save and merge the signed-in user's knitting library
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnittingLibrarySyncInput"
+      responses:
+        "200":
+          description: Merged library and latest synchronization revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnittingLibrarySyncResponse"
+        "400":
+          description: Invalid library data.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Sign-in is required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /storage/pdfs/upload-url:
+    post:
+      operationId: requestPdfUploadUrl
+      tags: [pdf-storage]
+      summary: Request a private PDF upload URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PdfUploadRequest"
+      responses:
+        "200":
+          description: Short-lived upload URL and private object path.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PdfUploadUrlResponse"
+        "400":
+          description: Invalid PDF upload metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Sign-in is required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Private PDF storage is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /storage/pdfs/complete:
+    post:
+      operationId: completePdfUpload
+      tags: [pdf-storage]
+      summary: Confirm a private PDF upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PdfUploadCompletion"
+      responses:
+        "200":
+          description: PDF object is stored with owner-only access.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PdfObject"
+        "400":
+          description: Invalid PDF upload metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Sign-in is required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: The PDF does not belong to the signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: The uploaded PDF was not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Private PDF storage is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /storage/pdfs/download-url:
+    post:
+      operationId: requestPdfDownloadUrl
+      tags: [pdf-storage]
+      summary: Request a short-lived URL for an owned PDF
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PdfDownloadRequest"
+      responses:
+        "200":
+          description: Short-lived PDF download URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PdfDownloadUrlResponse"
+        "401":
+          description: Sign-in is required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: The PDF does not belong to the signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: The PDF was not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Private PDF storage is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +210,209 @@ components:
           type: string
       required:
         - status
+    ErrorEnvelope:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+    KnittingPattern:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        designer:
+          type: string
+        source:
+          type: string
+          enum: [pdf, ravelry]
+        pdfUri:
+          type: string
+        pdfName:
+          type: string
+        pdfObjectPath:
+          type: string
+        ravelryUrl:
+          type: string
+        createdAt:
+          type: number
+      required: [id, title, designer, source, createdAt]
+    KnittingYarn:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+        brand:
+          type: string
+        name:
+          type: string
+          minLength: 1
+        colourway:
+          type: string
+        weight:
+          type: string
+          minLength: 1
+        skeins:
+          type: integer
+          minimum: 1
+        patternId:
+          type: [string, "null"]
+        createdAt:
+          type: number
+      required: [id, brand, name, colourway, weight, skeins, patternId, createdAt]
+    ProjectMilestone:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+        date:
+          type: string
+      required: [id, title, date]
+    KnittingProject:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        patternId:
+          type: [string, "null"]
+        yarnId:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [new, in_progress, on_hold, finished]
+        targetFinishDate:
+          type: [string, "null"]
+        notes:
+          type: string
+        milestones:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectMilestone"
+        createdAt:
+          type: number
+      required:
+        - id
+        - title
+        - patternId
+        - yarnId
+        - status
+        - targetFinishDate
+        - notes
+        - milestones
+        - createdAt
+    KnittingLibraryData:
+      type: object
+      properties:
+        patterns:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnittingPattern"
+        yarns:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnittingYarn"
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnittingProject"
+      required: [patterns, yarns, projects]
+    KnittingLibrarySyncInput:
+      type: object
+      properties:
+        baseRevision:
+          type: integer
+          minimum: 0
+        baseData:
+          $ref: "#/components/schemas/KnittingLibraryData"
+        data:
+          $ref: "#/components/schemas/KnittingLibraryData"
+      required: [baseRevision, baseData, data]
+    KnittingLibrarySyncResponse:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        data:
+          $ref: "#/components/schemas/KnittingLibraryData"
+      required: [revision, data]
+    PdfUploadRequest:
+      type: object
+      properties:
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        size:
+          type: integer
+          minimum: 1
+          maximum: 52428800
+        contentType:
+          type: string
+          enum: [application/pdf]
+      required: [fileName, size, contentType]
+    PdfUploadUrlResponse:
+      type: object
+      properties:
+        uploadURL:
+          type: string
+          format: uri
+        objectPath:
+          type: string
+          minLength: 1
+      required: [uploadURL, objectPath]
+    PdfUploadCompletion:
+      type: object
+      properties:
+        objectPath:
+          type: string
+          minLength: 1
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        size:
+          type: integer
+          minimum: 1
+          maximum: 52428800
+        contentType:
+          type: string
+          enum: [application/pdf]
+      required: [objectPath, fileName, size, contentType]
+    PdfObject:
+      type: object
+      properties:
+        objectPath:
+          type: string
+        fileName:
+          type: string
+        contentType:
+          type: string
+      required: [objectPath, fileName, contentType]
+    PdfDownloadRequest:
+      type: object
+      properties:
+        objectPath:
+          type: string
+          minLength: 1
+      required: [objectPath]
+    PdfDownloadUrlResponse:
+      type: object
+      properties:
+        downloadURL:
+          type: string
+          format: uri
+      required: [downloadURL]
 

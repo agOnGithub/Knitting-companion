@@ -1,5 +1,5 @@
 import type { KnittingProject, Pattern, ProjectStatus, Yarn } from '@/context/app-data';
-import { isValidCalendarDate } from '../../context/app-data-core.ts';
+import { isValidCalendarDate } from '../../context/app-data-core';
 
 export interface ProjectFormValues {
   title: string;

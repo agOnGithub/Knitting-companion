@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  appDataSyncBaseStorageKey,
   appDataStorageKey,
   APP_DATA_SAVE_ERROR,
   emptyAppData,
   loadUserAppData,
+  loadUserAppDataSyncBase,
+  mergeAppData,
   persistUserAppData,
   reduceAppData,
   saveUserAppData,
+  saveUserAppDataSyncBase,
 } from '../context/app-data-core.ts';
 import {
   beginUsernameSignUp,
@@ -73,6 +77,7 @@ function sampleLibrary() {
         patternId: 'pattern-1',
         yarnId: 'yarn-1',
         status: 'in_progress',
+        targetFinishDate: null,
         notes: '',
         milestones: [],
         createdAt: 30,
@@ -113,6 +118,56 @@ test('patterns, yarn, and project status persist only under the signed-in user k
     ...sample,
     projects: [{ ...sample.projects[0], status: 'on_hold' }],
   });
+});
+
+test('sync checkpoints are stored separately for each signed-in account', async () => {
+  const storage = createMemoryStorage();
+  const baseline = sampleLibrary();
+  await saveUserAppDataSyncBase(storage, 'alice', baseline);
+
+  assert.deepEqual(await loadUserAppDataSyncBase(storage, 'alice'), baseline);
+  assert.deepEqual(await loadUserAppDataSyncBase(storage, 'bob'), emptyAppData());
+  assert.equal(storage.values.has(appDataSyncBaseStorageKey('alice')), true);
+});
+
+test('sync merges independent changes made on two devices', () => {
+  const base = sampleLibrary();
+  const local = reduceAppData(base, {
+    type: 'project/update',
+    id: 'project-1',
+    changes: { status: 'on_hold' },
+  });
+  const remote = {
+    ...base,
+    patterns: [
+      { ...base.patterns[0], id: 'pattern-2', title: 'Ribbed Hat', createdAt: 40 },
+      ...base.patterns,
+    ],
+    yarns: [{ ...base.yarns[0], skeins: 5 }],
+    projects: [{ ...base.projects[0], notes: 'Use a longer cable.' }],
+  };
+
+  const merged = mergeAppData(base, local, remote);
+
+  assert.equal(merged.projects[0].status, 'on_hold');
+  assert.equal(merged.projects[0].notes, 'Use a longer cable.');
+  assert.equal(merged.yarns[0].skeins, 5);
+  assert.deepEqual(merged.patterns.map((pattern) => pattern.id), ['pattern-2', 'pattern-1']);
+});
+
+test('sync preserves deletions but keeps a record edited on the other device', () => {
+  const base = sampleLibrary();
+  const localDelete = reduceAppData(base, { type: 'pattern/delete', id: 'pattern-1' });
+  const unchangedRemote = mergeAppData(base, localDelete, base);
+  assert.deepEqual(unchangedRemote.patterns, []);
+
+  const remoteEdit = {
+    ...base,
+    patterns: [{ ...base.patterns[0], title: 'Revised Cardigan' }],
+  };
+  const merged = mergeAppData(base, localDelete, remoteEdit);
+  assert.equal(merged.patterns[0].title, 'Revised Cardigan');
+  assert.equal(merged.yarns[0].patternId, null);
 });
 
 test('a local write failure is surfaced through the app data storage-error state', async () => {
@@ -301,6 +356,7 @@ test('projects saved before notes and milestones load with empty defaults', asyn
     ...legacyProject,
     notes: '',
     milestones: [],
+    targetFinishDate: null,
   });
 });
 
@@ -767,6 +823,7 @@ test('project form saves a trimmed title with selected library entries', () => {
       status: 'in_progress',
       notes: '',
       milestones: [],
+      targetFinishDate: null,
     },
   ]);
 });

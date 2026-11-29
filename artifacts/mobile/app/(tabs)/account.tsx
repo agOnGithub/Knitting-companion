@@ -15,7 +15,15 @@ export default function AccountScreen() {
   const colors = useColors();
   const { user } = useUser();
   const { signOut } = useClerk();
-  const { patterns, yarns, projects, storageError, isReady } = useAppData();
+  const {
+    patterns,
+    yarns,
+    projects,
+    storageError,
+    syncError,
+    syncStatus,
+    isReady,
+  } = useAppData();
   const email = user?.primaryEmailAddress?.emailAddress ?? 'No email address';
   const username = user?.username ?? 'Add a username in your account settings';
   if (!isReady) return <LoadingPage />;
@@ -29,6 +37,7 @@ export default function AccountScreen() {
       />
 
       {storageError ? <Text style={{ color: colors.warning, fontSize: 13 }}>{storageError}</Text> : null}
+      {syncError ? <Text style={{ color: colors.warning, fontSize: 13 }}>{syncError}</Text> : null}
 
       <Surface style={{ padding: 18 }}>
         <View
@@ -77,10 +86,13 @@ export default function AccountScreen() {
 
       <Surface style={{ gap: 8 }}>
         <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: '700' }}>
-          Your data stays on this device
+          Library backup
         </Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19 }}>
-          Your pattern, yarn, and project library is saved locally and separated by account. It is not synced to other devices yet.
+          {syncStatus}
+        </Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }}>
+          Patterns, PDFs, yarn, and project progress are linked to this account and available on your other signed-in devices.
         </Text>
       </Surface>
 

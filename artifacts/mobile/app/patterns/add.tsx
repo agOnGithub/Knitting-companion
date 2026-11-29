@@ -67,7 +67,7 @@ export default function AddPatternScreen() {
 
     setBusy(true);
     try {
-      addPattern({
+      await addPattern({
         title: trimmedTitle,
         designer: designer.trim(),
         source,
@@ -75,8 +75,12 @@ export default function AddPatternScreen() {
       });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-    } catch {
-      setError('The pattern could not be saved. Please try again.');
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : 'The pattern could not be saved. Please try again.',
+      );
     } finally {
       setBusy(false);
     }
@@ -140,11 +144,11 @@ export default function AddPatternScreen() {
             />
             {pdfName ? (
               <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>
-                Saved on this device · {pdfName}
+                Ready to back up · {pdfName}
               </Text>
             ) : (
               <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }}>
-                The file is copied into the app so it stays available in your library.
+                The file is kept on this device and backed up to your account when you save.
               </Text>
             )}
           </View>

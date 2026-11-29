@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { setAuthTokenGetter, setBaseUrl } from '@workspace/api-client-react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -8,10 +9,17 @@ import { LoadingPage } from '@/components/knit-ui';
 import { ClerkProvider, useAuth, useUser } from '@clerk/expo';
 import { tokenCache } from '@clerk/expo/token-cache';
 import { Stack } from 'expo-router';
+import { useEffect, useState } from 'react';
 
 const queryClient = new QueryClient();
+const apiDomain = process.env.EXPO_PUBLIC_DOMAIN;
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '';
 const proxyUrl = process.env.EXPO_PUBLIC_CLERK_PROXY_URL || undefined;
+
+if (!apiDomain) {
+  throw new Error('Missing EXPO_PUBLIC_DOMAIN for the knitting library API.');
+}
+setBaseUrl(`https://${apiDomain}`);
 
 if (!publishableKey) {
   throw new Error('Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY for account sign-in.');
@@ -46,9 +54,17 @@ function RootLayoutNav() {
 }
 
 function AppRuntime() {
-  const { isLoaded } = useAuth();
+  const { isLoaded, getToken } = useAuth();
   const { user } = useUser();
-  if (!isLoaded) return <LoadingPage />;
+  const [apiAuthReady, setApiAuthReady] = useState(false);
+
+  useEffect(() => {
+    setAuthTokenGetter(() => getToken());
+    setApiAuthReady(true);
+    return () => setAuthTokenGetter(null);
+  }, [getToken]);
+
+  if (!isLoaded || !apiAuthReady) return <LoadingPage />;
   return (
     <AppDataProvider userId={user?.id ?? null}>
       <RootLayoutNav />

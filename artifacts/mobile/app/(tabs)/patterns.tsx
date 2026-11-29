@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Alert, Linking, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { File } from 'expo-file-system';
+import { Paths } from 'expo-file-system';
 import { router, type Href } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
+import { useRequestPdfDownloadUrl } from '@workspace/api-client-react';
 import { EmptyState, IconButton, LoadingPage, Page, PageTitle, PrimaryButton, SectionHeading, Surface } from '@/components/knit-ui';
 import { useAppData } from '@/context/app-data';
 import { useColors } from '@/hooks/useColors';
@@ -11,6 +13,7 @@ export default function PatternsScreen() {
   const colors = useColors();
   const { patterns, isReady, storageError, deletePattern } = useAppData();
   const [search, setSearch] = useState('');
+  const requestPdfDownload = useRequestPdfDownloadUrl();
   if (!isReady) return <LoadingPage />;
 
   const filteredPatterns = patterns.filter((pattern) =>
@@ -19,7 +22,25 @@ export default function PatternsScreen() {
 
   const openPattern = async (pattern: (typeof patterns)[number]) => {
     try {
-      if (pattern.source === 'pdf' && pattern.pdfUri) {
+      if (pattern.source === 'pdf' && pattern.pdfObjectPath) {
+        const { downloadURL } = await requestPdfDownload.mutateAsync({
+          data: { objectPath: pattern.pdfObjectPath },
+        });
+        if (Platform.OS === 'web') {
+          await Linking.openURL(downloadURL);
+          return;
+        }
+        const cleanName = (pattern.pdfName ?? `${pattern.title}.pdf`).replace(
+          /[^a-zA-Z0-9._-]/g,
+          '-',
+        );
+        const destination = new File(Paths.cache, `${pattern.id}-${cleanName}`);
+        const file = await File.downloadFileAsync(downloadURL, destination, {
+          idempotent: true,
+        });
+        if (await File.canPreview(file)) await File.preview(file);
+        else Alert.alert('PDF unavailable', 'This file cannot be previewed on this device.');
+      } else if (pattern.source === 'pdf' && pattern.pdfUri) {
         if (Platform.OS === 'web') {
           await Linking.openURL(pattern.pdfUri);
           return;

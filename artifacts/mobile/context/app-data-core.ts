@@ -13,6 +13,7 @@ export interface Pattern {
   source: 'pdf' | 'ravelry';
   pdfUri?: string;
   pdfName?: string;
+  pdfObjectPath?: string;
   ravelryUrl?: string;
   createdAt: number;
 }
@@ -86,6 +87,10 @@ export function emptyAppData(): AppData {
 
 export function appDataStorageKey(userId: string): string {
   return `knit-companion:v1:${userId}`;
+}
+
+export function appDataSyncBaseStorageKey(userId: string): string {
+  return `${appDataStorageKey(userId)}:sync-base`;
 }
 
 export function isValidCalendarDate(value: string): boolean {
@@ -189,12 +194,141 @@ export async function loadUserAppData(
   return parseAppData(await storage.getItem(appDataStorageKey(userId)));
 }
 
+export async function loadUserAppDataSyncBase(
+  storage: KeyValueStorage,
+  userId: string,
+): Promise<AppData> {
+  return parseAppData(await storage.getItem(appDataSyncBaseStorageKey(userId)));
+}
+
 export async function saveUserAppData(
   storage: KeyValueStorage,
   userId: string,
   data: AppData,
 ): Promise<void> {
   await storage.setItem(appDataStorageKey(userId), JSON.stringify(data));
+}
+
+export async function saveUserAppDataSyncBase(
+  storage: KeyValueStorage,
+  userId: string,
+  data: AppData,
+): Promise<void> {
+  await storage.setItem(appDataSyncBaseStorageKey(userId), JSON.stringify(data));
+}
+
+export function mergeAppData(base: AppData, local: AppData, remote: AppData): AppData {
+  return {
+    patterns: mergeCreatedRecords(base.patterns, local.patterns, remote.patterns),
+    yarns: mergeCreatedRecords(base.yarns, local.yarns, remote.yarns),
+    projects: mergeCreatedRecords(base.projects, local.projects, remote.projects),
+  };
+}
+
+function mergeCreatedRecords<T extends { id: string; createdAt: number }>(
+  baseRecords: T[],
+  localRecords: T[],
+  remoteRecords: T[],
+): T[] {
+  return mergeRecords(baseRecords, localRecords, remoteRecords).sort(
+    (left, right) => right.createdAt - left.createdAt,
+  );
+}
+
+export function appDataEquals(left: AppData, right: AppData): boolean {
+  return isEqual(left, right);
+}
+
+function mergeRecords<T extends { id: string }>(
+  baseRecords: T[],
+  localRecords: T[],
+  remoteRecords: T[],
+): T[] {
+  const baseById = new Map(baseRecords.map((record) => [record.id, record]));
+  const localById = new Map(localRecords.map((record) => [record.id, record]));
+  const remoteById = new Map(remoteRecords.map((record) => [record.id, record]));
+  const ids = new Set([...baseById.keys(), ...localById.keys(), ...remoteById.keys()]);
+  const merged: T[] = [];
+
+  for (const id of ids) {
+    const baseRecord = baseById.get(id);
+    const localRecord = localById.get(id);
+    const remoteRecord = remoteById.get(id);
+    const result = mergeValue(baseRecord, localRecord, remoteRecord);
+    if (result && typeof result === 'object' && !Array.isArray(result)) {
+      merged.push(result as T);
+    }
+  }
+
+  return merged;
+}
+
+function mergeValue(base: unknown, local: unknown, remote: unknown): unknown {
+  if (base !== undefined && local === undefined) {
+    return remote === undefined || isEqual(remote, base) ? undefined : remote;
+  }
+  if (base !== undefined && remote === undefined) {
+    return local === undefined || isEqual(local, base) ? undefined : local;
+  }
+  if (isEqual(local, base)) return remote;
+  if (isEqual(remote, base) || isEqual(local, remote)) return local;
+
+  if (Array.isArray(base) && Array.isArray(local) && Array.isArray(remote)) {
+    if (
+      [...base, ...local, ...remote].every(
+        (item) => item && typeof item === 'object' && 'id' in item,
+      )
+    ) {
+      return mergeRecords(
+        base as Array<{ id: string }>,
+        local as Array<{ id: string }>,
+        remote as Array<{ id: string }>,
+      );
+    }
+    return local;
+  }
+
+  if (isPlainObject(base) && isPlainObject(local) && isPlainObject(remote)) {
+    const result: Record<string, unknown> = {};
+    const keys = new Set([
+      ...Object.keys(base),
+      ...Object.keys(local),
+      ...Object.keys(remote),
+    ]);
+    for (const key of keys) {
+      const value = mergeValue(base[key], local[key], remote[key]);
+      if (value !== undefined) result[key] = value;
+    }
+    return result;
+  }
+
+  // Same-field concurrent edits use the most recently submitted local value.
+  return local;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length &&
+      left.every((value, index) => isEqual(value, right[index]))
+    );
+  }
+  if (isPlainObject(left) && isPlainObject(right)) {
+    const leftKeys = Object.keys(left).sort();
+    const rightKeys = Object.keys(right).sort();
+    return (
+      leftKeys.length === rightKeys.length &&
+      leftKeys.every(
+        (key, index) => key === rightKeys[index] && isEqual(left[key], right[key]),
+      )
+    );
+  }
+  return false;
 }
 
 export const APP_DATA_SAVE_ERROR =

@@ -6,6 +6,7 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "test:mobile": "tsx --test ../artifacts/mobile/tests/*.test.mjs",
+    "test:api": "tsx --test ../artifacts/api-server/tests/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
