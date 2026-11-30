@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { mock, test } from 'node:test';
+import { createElement } from 'react';
+import { act, create } from 'react-test-renderer';
 import {
   appDataSyncBaseStorageKey,
   appDataStorageKey,
@@ -32,6 +34,39 @@ import {
 } from '../app/projects/project-form.ts';
 import { submitYarnForm } from '../app/yarn/yarn-form.ts';
 import { filterYarns } from '../utils/yarn-filter.ts';
+
+mock.module('@react-native-async-storage/async-storage', {
+  exports: { default: { getItem: async () => null, setItem: async () => {} } },
+});
+mock.module('expo-file-system', {
+  exports: { File: class {} },
+});
+mock.module('@workspace/api-client-react', {
+  exports: {
+    useGetKnittingLibrary: () => ({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+    }),
+    useSyncKnittingLibrary: () => ({
+      mutateAsync: async () => {
+        throw new Error('The provider test does not perform server syncs.');
+      },
+      isPending: false,
+    }),
+    useRequestPdfUploadUrl: () => ({
+      mutateAsync: async () => {
+        throw new Error('The provider test does not upload PDFs.');
+      },
+    }),
+    useCompletePdfUpload: () => ({
+      mutateAsync: async () => {
+        throw new Error('The provider test does not upload PDFs.');
+      },
+    }),
+  },
+});
+const { AppDataProvider, useAppData } = await import('../context/app-data.tsx');
 
 function createMemoryStorage() {
   const values = new Map();
@@ -86,6 +121,61 @@ function sampleLibrary() {
   };
 }
 
+function accountLibrary(account) {
+  const library = sampleLibrary();
+  const patternId = `${account}-pattern`;
+  const yarnId = `${account}-yarn`;
+  return {
+    patterns: [{ ...library.patterns[0], id: patternId, title: `${account} pattern` }],
+    yarns: [
+      {
+        ...library.yarns[0],
+        id: yarnId,
+        name: `${account} yarn`,
+        patternId,
+      },
+    ],
+    projects: [
+      {
+        ...library.projects[0],
+        id: `${account}-project`,
+        title: `${account} project`,
+        patternId,
+        yarnId,
+      },
+    ],
+  };
+}
+
+function createDelayedStorage(libraries) {
+  const values = new Map();
+  const pendingReads = new Map();
+  const writes = [];
+  for (const [userId, library] of Object.entries(libraries)) {
+    values.set(appDataStorageKey(userId), JSON.stringify(library));
+    values.set(appDataSyncBaseStorageKey(userId), JSON.stringify(library));
+  }
+
+  return {
+    values,
+    pendingReads,
+    writes,
+    getItem(key) {
+      return new Promise((resolve) => pendingReads.set(key, resolve));
+    },
+    async setItem(key, value) {
+      writes.push({ key, value });
+      values.set(key, value);
+    },
+    resolveRead(key) {
+      const resolve = pendingReads.get(key);
+      assert.ok(resolve, `Expected a pending read for ${key}`);
+      pendingReads.delete(key);
+      resolve(values.get(key) ?? null);
+    },
+  };
+}
+
 test('patterns, yarn, and project status persist only under the signed-in user key', async () => {
   const storage = createMemoryStorage();
   let aliceData = emptyAppData();
@@ -118,6 +208,86 @@ test('patterns, yarn, and project status persist only under the signed-in user k
     ...sample,
     projects: [{ ...sample.projects[0], status: 'on_hold' }],
   });
+});
+
+test('a delayed library read from the previous account cannot replace or save over the current account', async () => {
+  const aliceLibrary = accountLibrary('Alice');
+  const bobLibrary = accountLibrary('Bob');
+  const storage = createDelayedStorage({ alice: aliceLibrary, bob: bobLibrary });
+  let currentLibrary;
+  let root;
+  const previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+  function LibraryProbe() {
+    currentLibrary = useAppData();
+    return null;
+  }
+
+  const renderFor = (userId) =>
+    createElement(
+      AppDataProvider,
+      { userId, storage },
+      createElement(LibraryProbe),
+    );
+  const exposedData = () => ({
+    patterns: currentLibrary.patterns,
+    yarns: currentLibrary.yarns,
+    projects: currentLibrary.projects,
+  });
+
+  try {
+    await act(async () => {
+      root = create(renderFor('alice'));
+    });
+    assert.ok(storage.pendingReads.has(appDataStorageKey('alice')));
+    assert.ok(storage.pendingReads.has(appDataSyncBaseStorageKey('alice')));
+
+    await act(async () => {
+      root.update(renderFor('bob'));
+    });
+    assert.equal(currentLibrary.isReady, false);
+    assert.deepEqual(exposedData(), emptyAppData());
+    assert.ok(storage.pendingReads.has(appDataStorageKey('bob')));
+    assert.ok(storage.pendingReads.has(appDataSyncBaseStorageKey('bob')));
+
+    await act(async () => {
+      storage.resolveRead(appDataStorageKey('bob'));
+      storage.resolveRead(appDataSyncBaseStorageKey('bob'));
+      await new Promise((resolve) => setImmediate(resolve));
+    });
+    assert.equal(currentLibrary.isReady, true);
+    assert.deepEqual(exposedData(), bobLibrary);
+    const bobSave = storage.writes.find(
+      ({ key }) => key === appDataStorageKey('bob'),
+    );
+    assert.ok(bobSave, 'The current account library should be saved under Bob’s key.');
+    assert.deepEqual(JSON.parse(bobSave.value), bobLibrary);
+
+    await act(async () => {
+      storage.resolveRead(appDataStorageKey('alice'));
+      storage.resolveRead(appDataSyncBaseStorageKey('alice'));
+      await new Promise((resolve) => setImmediate(resolve));
+    });
+    assert.equal(currentLibrary.isReady, true);
+    assert.deepEqual(exposedData(), bobLibrary);
+    assert.equal(
+      storage.writes.some(({ key }) => key.includes(':alice')),
+      false,
+      'The delayed Alice read must not cause a save to Alice’s key.',
+    );
+  } finally {
+    if (root) {
+      await act(async () => {
+        root.unmount();
+      });
+    }
+    if (previousActEnvironment === undefined) {
+      delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+    } else {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+    }
+  }
 });
 
 test('sync checkpoints are stored separately for each signed-in account', async () => {

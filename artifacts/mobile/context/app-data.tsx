@@ -8,6 +8,7 @@ import {
 import { File } from 'expo-file-system';
 import {
   createContext,
+  createElement,
   useCallback,
   useContext,
   useEffect,
@@ -31,6 +32,7 @@ import {
   type ProjectMilestone,
   type Pattern,
   type ProjectStatus,
+  type KeyValueStorage,
   type Yarn,
   type YarnDetails,
 } from './app-data-core';
@@ -112,9 +114,11 @@ function makeId(): string {
 export function AppDataProvider({
   userId,
   children,
+  storage: storageAdapter = AsyncStorage,
 }: {
   userId: string | null;
   children: ReactNode;
+  storage?: KeyValueStorage;
 }) {
   const [data, setData] = useState<AppData>(emptyAppData);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
@@ -242,8 +246,8 @@ export function AppDataProvider({
 
     setLoadedUserId(null);
     Promise.all([
-      loadUserAppData(AsyncStorage, userId),
-      loadUserAppDataSyncBase(AsyncStorage, userId).catch(() => emptyAppData()),
+      loadUserAppData(storageAdapter, userId),
+      loadUserAppDataSyncBase(storageAdapter, userId).catch(() => emptyAppData()),
     ])
       .then(([saved, savedBase]) => {
         if (!cancelled) {
@@ -266,14 +270,14 @@ export function AppDataProvider({
     return () => {
       cancelled = true;
     };
-  }, [key, userId]);
+  }, [key, storageAdapter, userId]);
 
   useEffect(() => {
     if (!key || !userId || loadedUserId !== userId) return;
-    void persistUserAppData(AsyncStorage, userId, data, (message) => {
+    void persistUserAppData(storageAdapter, userId, data, (message) => {
       setStorageError(message);
     });
-  }, [data, key, loadedUserId, userId]);
+  }, [data, key, loadedUserId, storageAdapter, userId]);
 
   useEffect(() => {
     const response = libraryQuery.data;
@@ -287,7 +291,7 @@ export function AppDataProvider({
       rememberSyncBase(nextBase);
       rememberSyncRevision(response.revision);
       setSyncInitializedUserId(userId);
-      void saveUserAppDataSyncBase(AsyncStorage, userId, nextBase).catch(() => {
+      void saveUserAppDataSyncBase(storageAdapter, userId, nextBase).catch(() => {
         setSyncError('Your library reached the server, but this device could not save its sync checkpoint.');
       });
       void uploadUnbackedPdfs(merged, userId)
@@ -314,7 +318,7 @@ export function AppDataProvider({
     setData(keepLocalPdfUris(merged, dataRef.current));
     rememberSyncBase(nextBase);
     rememberSyncRevision(response.revision);
-    void saveUserAppDataSyncBase(AsyncStorage, userId, nextBase).catch(() => {
+    void saveUserAppDataSyncBase(storageAdapter, userId, nextBase).catch(() => {
       setSyncError('Your library reached the server, but this device could not save its sync checkpoint.');
     });
   }, [
@@ -323,6 +327,7 @@ export function AppDataProvider({
     rememberSyncBase,
     rememberSyncRevision,
     syncInitializedUserId,
+    storageAdapter,
     uploadUnbackedPdfs,
     userId,
   ]);
@@ -401,7 +406,7 @@ export function AppDataProvider({
           setData(keepLocalPdfUris(reconciled, currentData));
           setSyncError(null);
           try {
-            await saveUserAppDataSyncBase(AsyncStorage, userId, nextBase);
+            await saveUserAppDataSyncBase(storageAdapter, userId, nextBase);
           } catch {
             setSyncError('Your library synced, but this device could not save its sync checkpoint.');
           }
@@ -437,6 +442,7 @@ export function AppDataProvider({
     syncInitializedUserId,
     syncRevision,
     syncRetryNonce,
+    storageAdapter,
     userId,
   ]);
 
@@ -539,7 +545,7 @@ export function AppDataProvider({
 
   const value = useMemo(
     () => ({
-      ...data,
+      ...(isReady ? data : emptyAppData()),
       isReady,
       storageError,
       syncError,
@@ -572,7 +578,7 @@ export function AppDataProvider({
     ],
   );
 
-  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
+  return createElement(AppDataContext.Provider, { value }, children);
 }
 
 export function useAppData(): AppDataContextValue {
