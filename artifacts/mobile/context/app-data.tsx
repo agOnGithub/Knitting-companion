@@ -75,6 +75,12 @@ interface AppDataContextValue extends AppData {
     projectId: string,
     milestone: Omit<ProjectMilestone, 'id'>,
   ) => void;
+  updateProjectMilestone: (
+    projectId: string,
+    milestoneId: string,
+    changes: Pick<ProjectMilestone, 'title' | 'date'>,
+  ) => void;
+  deleteProjectMilestone: (projectId: string, milestoneId: string) => void;
 }
 
 const AppDataContext = createContext<AppDataContextValue | null>(null);
@@ -526,6 +532,37 @@ export function AppDataProvider({
     [],
   );
 
+  const updateProjectMilestone = useCallback(
+    (
+      projectId: string,
+      milestoneId: string,
+      changes: Pick<ProjectMilestone, 'title' | 'date'>,
+    ) => {
+      setData((current) =>
+        reduceAppData(current, {
+          type: 'project/milestone/update',
+          projectId,
+          milestoneId,
+          changes,
+        }),
+      );
+    },
+    [],
+  );
+
+  const deleteProjectMilestone = useCallback(
+    (projectId: string, milestoneId: string) => {
+      setData((current) =>
+        reduceAppData(current, {
+          type: 'project/milestone/delete',
+          projectId,
+          milestoneId,
+        }),
+      );
+    },
+    [],
+  );
+
   const syncStatus = !userId
     ? 'Sign in to back up your library'
     : !isReady || (!libraryQuery.data && libraryQuery.isLoading)
@@ -559,6 +596,8 @@ export function AppDataProvider({
       deleteProject,
       updateProject,
       addProjectMilestone,
+      updateProjectMilestone,
+      deleteProjectMilestone,
     }),
     [
       data,
@@ -575,6 +614,8 @@ export function AppDataProvider({
       deleteProject,
       updateProject,
       addProjectMilestone,
+      updateProjectMilestone,
+      deleteProjectMilestone,
     ],
   );
 

@@ -79,6 +79,17 @@ export type AppDataAction =
       type: 'project/milestone/add';
       projectId: string;
       milestone: ProjectMilestone;
+    }
+  | {
+      type: 'project/milestone/update';
+      projectId: string;
+      milestoneId: string;
+      changes: Pick<ProjectMilestone, 'title' | 'date'>;
+    }
+  | {
+      type: 'project/milestone/delete';
+      projectId: string;
+      milestoneId: string;
     };
 
 export function emptyAppData(): AppData {
@@ -398,6 +409,36 @@ export function reduceAppData(data: AppData, action: AppDataAction): AppData {
         projects: data.projects.map((project) =>
           project.id === action.projectId
             ? { ...project, milestones: [...project.milestones, action.milestone] }
+            : project,
+        ),
+      };
+    case 'project/milestone/update':
+      return {
+        ...data,
+        projects: data.projects.map((project) =>
+          project.id === action.projectId
+            ? {
+                ...project,
+                milestones: project.milestones.map((milestone) =>
+                  milestone.id === action.milestoneId
+                    ? { ...milestone, ...action.changes }
+                    : milestone,
+                ),
+              }
+            : project,
+        ),
+      };
+    case 'project/milestone/delete':
+      return {
+        ...data,
+        projects: data.projects.map((project) =>
+          project.id === action.projectId
+            ? {
+                ...project,
+                milestones: project.milestones.filter(
+                  (milestone) => milestone.id !== action.milestoneId,
+                ),
+              }
             : project,
         ),
       };

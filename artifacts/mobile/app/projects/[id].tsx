@@ -51,6 +51,8 @@ export default function ProjectDetailScreen() {
     yarns,
     updateProject,
     addProjectMilestone,
+    updateProjectMilestone,
+    deleteProjectMilestone,
     deleteProject,
     isReady,
   } = useAppData();
@@ -64,6 +66,7 @@ export default function ProjectDetailScreen() {
   const [milestoneTitle, setMilestoneTitle] = useState('');
   const [milestoneDate, setMilestoneDate] = useState<string>(localToday);
   const [milestoneError, setMilestoneError] = useState('');
+  const [editingMilestoneId, setEditingMilestoneId] = useState<string | null>(null);
   if (!isReady) return <LoadingPage />;
   const project = projects.find((item) => item.id === id);
   if (!project) {
@@ -127,19 +130,54 @@ export default function ProjectDetailScreen() {
     setIsEditing(false);
   };
 
+  const resetMilestoneForm = () => {
+    setEditingMilestoneId(null);
+    setMilestoneTitle('');
+    setMilestoneDate(localToday());
+    setMilestoneError('');
+  };
+
+  const beginEditingMilestone = (milestoneId: string) => {
+    const milestone = project.milestones.find((item) => item.id === milestoneId);
+    if (!milestone) return;
+    setEditingMilestoneId(milestone.id);
+    setMilestoneTitle(milestone.title);
+    setMilestoneDate(milestone.date);
+    setMilestoneError('');
+  };
+
   const saveMilestone = () => {
     const error = milestoneFormError(milestoneTitle, milestoneDate);
     if (error) {
       setMilestoneError(error);
       return;
     }
-    addProjectMilestone(project.id, {
+    const changes = {
       title: milestoneTitle.trim(),
       date: milestoneDate.trim(),
-    });
-    setMilestoneTitle('');
-    setMilestoneDate(localToday());
-    setMilestoneError('');
+    };
+    if (editingMilestoneId) {
+      updateProjectMilestone(project.id, editingMilestoneId, changes);
+    } else {
+      addProjectMilestone(project.id, changes);
+    }
+    resetMilestoneForm();
+  };
+
+  const confirmDeleteMilestone = (milestoneId: string, title: string) => {
+    const removeMilestone = () => {
+      deleteProjectMilestone(project.id, milestoneId);
+      if (editingMilestoneId === milestoneId) resetMilestoneForm();
+    };
+    const message = `Remove "${title}" from this project? This cannot be undone.`;
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm(message)) removeMilestone();
+      return;
+    }
+    Alert.alert('Remove milestone?', message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: removeMilestone },
+    ]);
   };
 
   const confirmDelete = () => {
@@ -378,6 +416,21 @@ export default function ProjectDetailScreen() {
                     {milestone.date}
                   </Text>
                 </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <IconButton
+                    icon="edit"
+                    label={`Edit ${milestone.title}`}
+                    onPress={() => beginEditingMilestone(milestone.id)}
+                    testID={`project-milestone-edit-${milestone.id}`}
+                  />
+                  <IconButton
+                    icon="trash-2"
+                    label={`Remove ${milestone.title}`}
+                    destructive
+                    onPress={() => confirmDeleteMilestone(milestone.id, milestone.title)}
+                    testID={`project-milestone-delete-${milestone.id}`}
+                  />
+                </View>
               </View>
             ))}
           </View>
@@ -401,11 +454,19 @@ export default function ProjectDetailScreen() {
         />
         {milestoneError ? <Notice>{milestoneError}</Notice> : null}
         <PrimaryButton
-          title="Add milestone"
-          icon="plus"
+          title={editingMilestoneId ? 'Save milestone' : 'Add milestone'}
+          icon={editingMilestoneId ? 'check' : 'plus'}
           onPress={saveMilestone}
-          testID="project-milestone-add"
+          testID={editingMilestoneId ? 'project-milestone-save' : 'project-milestone-add'}
         />
+        {editingMilestoneId ? (
+          <SecondaryButton
+            title="Cancel editing"
+            icon="x"
+            onPress={resetMilestoneForm}
+            testID="project-milestone-edit-cancel"
+          />
+        ) : null}
       </Surface>
       <SecondaryButton
         title="Delete project"

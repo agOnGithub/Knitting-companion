@@ -558,6 +558,80 @@ test('project notes and dated milestones persist when the library is saved and r
   assert.deepEqual(reloaded.projects[0].milestones, [milestone]);
 });
 
+test('editing a milestone changes only the selected milestone in the selected project', () => {
+  const original = sampleLibrary();
+  const project = {
+    ...original.projects[0],
+    notes: 'Keep the shaping notes.',
+    milestones: [
+      { id: 'milestone-1', title: 'Cast on', date: '2026-10-14' },
+      { id: 'milestone-2', title: 'Finish sleeves', date: '2026-11-02' },
+    ],
+  };
+  const otherProject = {
+    ...project,
+    id: 'project-2',
+    title: 'Blue cardigan',
+    milestones: [{ id: 'milestone-3', title: 'Start swatch', date: '2026-10-01' }],
+  };
+  const data = { ...original, projects: [project, otherProject] };
+  const updated = reduceAppData(data, {
+    type: 'project/milestone/update',
+    projectId: project.id,
+    milestoneId: 'milestone-1',
+    changes: { title: 'Cast on body', date: '2026-10-15' },
+  });
+
+  assert.deepEqual(updated.projects[0], {
+    ...project,
+    milestones: [
+      { id: 'milestone-1', title: 'Cast on body', date: '2026-10-15' },
+      project.milestones[1],
+    ],
+  });
+  assert.deepEqual(updated.projects[1], otherProject);
+  assert.deepEqual(project.milestones[0], {
+    id: 'milestone-1',
+    title: 'Cast on',
+    date: '2026-10-14',
+  });
+});
+
+test('removing a milestone preserves other rows and edits after saving and reloading', async () => {
+  const storage = createMemoryStorage();
+  const project = {
+    ...sampleLibrary().projects[0],
+    notes: 'Track the sleeve length before blocking.',
+    milestones: [
+      { id: 'milestone-1', title: 'Cast on', date: '2026-10-14' },
+      { id: 'milestone-2', title: 'Finish sleeves', date: '2026-11-02' },
+    ],
+  };
+  const data = { ...sampleLibrary(), projects: [project] };
+  const edited = reduceAppData(data, {
+    type: 'project/milestone/update',
+    projectId: project.id,
+    milestoneId: 'milestone-1',
+    changes: { title: 'Cast on the body', date: '2026-10-15' },
+  });
+  const removed = reduceAppData(edited, {
+    type: 'project/milestone/delete',
+    projectId: project.id,
+    milestoneId: 'milestone-2',
+  });
+
+  assert.deepEqual(removed.projects[0], {
+    ...project,
+    milestones: [
+      { id: 'milestone-1', title: 'Cast on the body', date: '2026-10-15' },
+    ],
+  });
+  await saveUserAppData(storage, 'alice', removed);
+  const reloaded = await loadUserAppData(storage, 'alice');
+
+  assert.deepEqual(reloaded.projects[0], removed.projects[0]);
+});
+
 test('sign-up validation checks usernames, required fields, and verification code length', () => {
   assert.equal(usernameValidationError('  knit_user  '), null);
   assert.match(usernameValidationError('ab'), /3–24/);
